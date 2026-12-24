@@ -188,6 +188,11 @@ E4B_VALUE_KNOBS = (
     # the shared KV pool's sizing, the prefill cadence and chunk cap, the merged arena, and the deterministic training paths
     "E4B_ATTN_SPLIT_FIXED", "E4B_DENSE_LT_PIN", "E4B_INT8_HEAD_ROWS", "E4B_PAGED_ADAPTER_ACCEPT_BASE_MISMATCH", "E4B_PAGED_KV_POOL",
     "E4B_PAGED_LOADED_CHUNK_TOKENS", "E4B_PAGED_MERGED_ARENA", "E4B_PAGED_PREFILL_EVERY", "E4B_TRAIN_DETERMINISTIC", "E4B_TRAIN_DET_GATHER",
+    # new since: layer-major's backward prefetch and index cache (both on by default there), the recompute's skipped down
+    # projection and reused route plan, the expert adapter's form and its first values, the hybrid trainer's row gather, and
+    # grouped-nf4-gemm's tile heights for the input gradient and the prefill
+    "E4B_BACKWARD_PREFETCH", "E4B_BACKWARD_INDEX_CACHE", "E4B_DOWN_SKIP", "E4B_ROUTE_PLAN_REUSE", "E4B_EXPERT_ADAPTER",
+    "E4B_LORA_INIT", "E4B_HYBRID_TRAIN_GATHER", "GNF4_DGRAD_TILE_RULE", "GNF4_PREFILL_TILE_MAX",
 )
 #: a name with one of these as a whole "_"-separated word names a credential: its value is NEVER recorded or hashed, even
 #: if it is ever added to E4B_VALUE_KNOBS by mistake (a test also keeps it off that list). "TOKENS" (a count) is not one
@@ -221,6 +226,7 @@ NAME_ONLY = {
     "E4B_OFFLOAD_ARENA": "a path: the offload arena",
     "E4B_EXPERT_PROFILE": "a path: the routing profile",
     "E4B_HOT_PROFILE": "a path: the hot-expert profile",
+    "E4B_PAGED_PROFILE": "a path: the routing profile the serving solver reads",
     "E4B_INT4_ARTIFACT_DIR": "a path: the int4 artifact directory",
     "E4B_INT4_DUMP_ARTIFACT_DIR": "a path: where int4 artifacts are dumped",
     "E4B_INT4_EXPECTED_FINGERPRINT": "an id: the expected int4 artifact fingerprint (the artifact is checked against it)",
