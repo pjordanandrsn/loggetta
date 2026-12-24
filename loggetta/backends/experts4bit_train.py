@@ -103,8 +103,11 @@ TRAINED_STATUSES = ("OK", "UNMEASURED")
 
 
 def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | None = None,
-        run_id: str | None = None) -> dict:
+        run_id: str | None = None, device: str = "cuda") -> dict:
     """Prepare user data, build the selected setup, train, then export reusable native adapters.
+
+    ``device="cpu"`` runs the same path without a card, for tests: no link or device peak is measured, and the receipt
+    has None for them. No command offers it.
 
     Data validation/tokenization precedes model loading. Adapter export happens after training measurement, so
     save-time allocations do not change the meaning of historical training peaks and step timings.
@@ -134,16 +137,18 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
         log(f"Data ready: {prepared.info['tokens']} tokens from {prepared.info['examples_used']} rows; "
             f"{prepared.info['passes']} pass(es); {prepared.info['loss']}.", flush=True)
         torch.manual_seed(seed)
-        torch.cuda.set_device(plan.constraints.device)
-        torch.zeros(1, device="cuda")
-        meas = {"host_baseline_bytes": proc_status().get("VmRSS"), **link_h2d(),
+        is_cuda = torch.device(device).type == "cuda"
+        if is_cuda:
+            torch.cuda.set_device(plan.constraints.device)
+            torch.zeros(1, device="cuda")
+        meas = {"host_baseline_bytes": proc_status().get("VmRSS"), **(link_h2d() if is_cuda else {}),
                 "data_prepare_seconds": data_seconds, "data_token_cache_bytes": prepared.info["token_cache_bytes"]}
         with DriverMemorySampler() as smi:
             t0 = time.time()
-            prep = prepare_qlora_training(plan.model["model"], QLoRASetup(**plan.selected.setup), device="cuda",
+            prep = prepare_qlora_training(plan.model["model"], QLoRASetup(**plan.selected.setup), device=device,
                                           revision=plan.model.get("revision"))
             meas["load_seconds"] = time.time() - t0
-            meas["load_device_peak_bytes"] = torch.cuda.max_memory_allocated()
+            meas["load_device_peak_bytes"] = torch.cuda.max_memory_allocated() if is_cuda else None
             meas["host_anon_after_load_bytes"] = proc_status().get("RssAnon")
             preflight = None
             if target is not None and adapter_schema() is not None:
@@ -159,7 +164,7 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
             before = loss_branch_counters()
             out = train_loop(prep.model, prep.trainable, plan.model["model"], plan.workload, smi, meas,
                              revision=plan.model.get("revision"), seed=seed, warmup=warmup, log=log,
-                             prepared_data=prepared)
+                             prepared_data=prepared, device=device)
         out["engaged"] = dict(prep.report)
         if before is not None:
             out["engaged"]["chunked_lm_loss"] = loss_branch(prep.model, before, loss_branch_counters())
