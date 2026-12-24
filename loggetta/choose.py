@@ -51,7 +51,7 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
             return (*s.rank, *own)
         return (*getattr(b, "learned_rank", lambda setup: ())(s.setup), *own)
 
-    def try_all(r, profile):
+    def try_all(r, profile, micro_batch=micro_batch, loop=loop):
         plans = []
         for w in ways(r, offered, micro_batch=micro_batch, loop=loop):
             p = plan(topology, hardware, w, constraints, backends=backends, observations=observations, data_profile=profile,
@@ -104,16 +104,23 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     isolated = (data_profile or {}).get("packing_mode") == "isolated"
     own_update = any(g.startswith(("--rows-per-update", "--grad-accum")) for g in recipe.given)
 
-    def fits_at(n):
-        """The same command with ``--seq n``: every setting of the user's holds there too."""
+    def fits_at(n, micro_batch=micro_batch, loop=loop):
+        """The same command with ``--seq n``: every setting of the user's holds there too, unless it is left out here."""
         rows = recipe.rows_per_update if own_update else max(1, UPDATE_TOKENS // n)
         if rows % (micro_batch or 1):
             return False
-        shorter = replace(recipe, seq_len=n, rows_per_update=rows, **(dict(steps=1, epochs=None) if isolated else dict(steps=None, epochs=1.0)))
-        return any(p.status == "feasible" for p in try_all(shorter, _at_length(data_profile, n)))
+        shorter = recipe if n == recipe.seq_len else replace(
+            recipe, seq_len=n, rows_per_update=rows, **(dict(steps=1, epochs=None) if isolated else dict(steps=None, epochs=1.0)))
+        return any(p.status == "feasible" for p in try_all(shorter, _at_length(data_profile, n), micro_batch, loop))
 
     fitting = [n for n in ROW_LENGTHS if n < recipe.seq_len and fits_at(n)]
     why = f"this machine holds rows of {fitting[-1]:,} tokens at most" if fitting else "no usual row length fits this machine"
+    freer = None
+    if micro_batch or loop:                                 # what the settings for the split cost, if they are what stands in the way
+        typed = " and ".join(x for x in (micro_batch and f"--micro-batch {micro_batch}", loop and f"--loop {loop.replace('_', '-')}") if x)
+        longer = [n for n in {*ROW_LENGTHS, recipe.seq_len} if (fitting[-1] if fitting else 0) < n <= recipe.seq_len]
+        freer = max((n for n in longer if fits_at(n, None, None)), default=None)
+        why += f" with {typed}" if freer else ""
     reasons = [f"no way to run an update of {recipe.rows_per_update} row(s) of {recipe.seq_len:,} tokens fits; {len(plans)} were tried, "
                f"the closest: {describe(closest.workload)}, {closest.refusal['reasons'][0]}"]
     suggestions = [s for s in closest.refusal.get("suggestions", ()) if "more device memory" in s or "more host memory" in s]
@@ -128,6 +135,8 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
                            + (": the text is split at other places, none is lost" if data_profile and not isolated else ""))
     else:
         reasons.insert(0, why)
+    if freer:
+        suggestions.insert(0, f"leave out {typed}: then rows of up to {freer:,} tokens fit")
     return refused(reasons, suggestions)
 
 

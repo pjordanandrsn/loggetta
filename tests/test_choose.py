@@ -239,6 +239,18 @@ def test_every_row_length_offered_fits_with_the_settings_given(topo, card, own):
         assert fits == (n in offered), n
 
 
+@pytest.mark.parametrize("card,own,typed,room", [(8, dict(micro_batch=4), "--micro-batch 4", 512), (8, dict(micro_batch=1), None, None),
+                                                (9, dict(micro_batch=4, loop="stock"), "--micro-batch 4 and --loop stock", 2048), (9, dict(loop="layer_major"), "--loop layer-major", 2048), (4, dict(micro_batch=4), None, None)])
+def test_a_setting_that_stands_in_the_way_is_named(topo, layer_major, card, own, typed, room):
+    """Rows that fit once the user's split is left out are not called rows that do not fit; and a setting that changes nothing is not blamed."""
+    p = pick(topo, card, 64, row=2048, **own)
+    free = pick(topo, card, 64, row=2048)
+    said = " ".join([*(p.refusal or {}).get("reasons", ()), *(p.refusal or {}).get("suggestions", ())])
+    assert p.status == "refused" and ((f"with {typed}" in said and f"leave out {typed}: then rows of up to {room:,} tokens fit" in said)
+                                      if typed else "leave out" not in said)
+    assert (free.status == "feasible") == (room == 2048)
+
+
 def test_a_refusal_that_is_not_about_memory_says_what_it_is_about(topo, layer_major):
     p = pick(topo, 48, 128, loop="layer_major", constraints=Constraints(expert_residency=("device",)))
     assert p.refusal["reasons"] == ["layer by layer refuses experts on the card: there are no copies to save"] and not p.refusal["suggestions"]
