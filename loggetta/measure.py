@@ -171,7 +171,7 @@ E4B_VALUE_KNOBS = (
     "GNF4_GEMV_DOTPAD", "GNF4_GEMV_FUSED_REDUCE", "GNF4_GEMV_SPLITK", "GNF4_GEMV_VEC_LOADS", "GNF4_GEMV_WIDE_LOADS",
     "GNF4_HOST_REUSE", "GNF4_PDL", "GNF4_PDL_MAX_ROWS", "GNF4_PINNED_RING", "GNF4_PINNED_RING_SLOTS",
     "GNF4_PINNED_RING_SLOT_INTS", "GNF4_PIN_ARENA_INTS", "GNF4_PREFILL_TILE_D", "GNF4_PREFILL_TILE_RULE",
-    "GNF4_TRAIN_GEMM", "GNF4_TRITON_PREBIND",
+    "GNF4_TRAIN_GEMM", "GNF4_TRITON_PREBIND", "GNF4_DEVICE_ROUTES",
     # more switches that change the route, the numbers or the run's shape: the fused SwiGLU / combine / prefill glue
     # (0 swaps the kernel), the speculative head, gpt-oss's expert-LoRA route, the arena poison (debug), remote code,
     # the stop ids, the int4 calibration and GPTQ settings, a safety bypass, the device, the serving token limits and
