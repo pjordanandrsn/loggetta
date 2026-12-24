@@ -242,6 +242,7 @@ class ExecutionPlan:
     def render(self, verbose: bool = False) -> str:
         gb = lambda n: f"{n / GiB:6.2f} GiB"  # noqa: E731
         m, w = self.model, self.workload
+        have = lambda side: "  not read" if self.budget[f"{side}_source"].startswith("unknown") else gb(self.budget[side])  # noqa: E731
         shape = (f"{w.context_len} tokens per sequence x {w.concurrency} sequences" if w.kind == "serve" else
                  f"seq {w.seq_len} x micro-batch {w.micro_batch} (= {w.tokens_per_microbatch} tokens/forward), "
                  f"grad-accum {w.grad_accum}, {w.steps} steps"
@@ -252,8 +253,8 @@ class ExecutionPlan:
         out = [f"WARNING   {x}" for x in first] + [""] * bool(first)
         out += [f"Model     {m.get('model')}  ({m.get('model_type')}; {m.get('summary', '')})",
                f"Workload  {w.kind}: {shape}",
-               f"Budget    device {gb(self.budget['device'])} [{self.budget['device_source']}]   "
-               f"host {gb(self.budget['host'])} [{self.budget['host_source']}]   "
+               f"Budget    device {have('device')} [{self.budget['device_source']}]   "
+               f"host {have('host')} [{self.budget['host_source']}]   "
                f"headroom {gb(self.budget['headroom'])} [policy]"
                + (f"   host headroom {gb(self.budget['host_headroom'])} [policy]" if self.budget.get("host_headroom") else "")]
         if w.kind == "train":

@@ -13,7 +13,8 @@ from loggetta.backends import experts4bit
 from loggetta.choose import choose
 from loggetta.data import TrainingData
 from loggetta.hardware import Fact
-from loggetta.plan import GiB, ExecutionPlan
+from loggetta.plan import GiB, ExecutionPlan, Workload
+from loggetta.planner import _observed, plan
 from loggetta.recipe import freeze_recipe
 
 tr = pytest.importorskip("transformers")
@@ -39,7 +40,8 @@ def machine(card, host, link=(4, 16)):
 def data(longest=2000, n=4000):
     """The profile of a chat dataset: three examples of the longest length, the others short."""
     return {"rows": n, "tokens": n * 300, "loss_tokens": n * 150, "packing_mode": "isolated", "options": OPTIONS, "loss_mode": "assistant",
-            "loss": "assistant turns", "lengths": {"max": longest}, "longest": [[7, longest], [8, longest], [9, longest]],
+            "loss": "assistant turns", "source": {"kind": "local"}, "format": "chat", "split": "train",
+            "lengths": {"p50": 300, "p90": 300, "p99": 300, "max": longest}, "longest": [[7, longest], [8, longest], [9, longest]],
             "cuts": [{"seq_len": k, "examples": 3, "tokens": 3 * (longest - k), "loss_tokens": 3 * (longest - k)}
                      for k in (512, 1024, 2048, 4096) if k < longest]}
 
@@ -48,12 +50,12 @@ def packed(profile, seq_len):
     return {**profile, "packed": {"seq_len": seq_len, "rows": 9000, "efficiency": 0.9, "truncated_examples": 0}}
 
 
-def qwen():
+def qwen(**other):
     """Qwen3-30B-A3B's published shape; no weights."""
     return describe_model(tr.Qwen3MoeConfig(
         architectures=["Qwen3MoeForCausalLM"], hidden_size=2048, intermediate_size=6144, moe_intermediate_size=768, num_experts=128,
         num_experts_per_tok=8, num_hidden_layers=48, num_attention_heads=32, num_key_value_heads=4, head_dim=128, vocab_size=151936,
-        max_position_embeddings=40960, decoder_sparse_step=1))
+        max_position_embeddings=40960, decoder_sparse_step=1, **other))
 
 
 @pytest.fixture(scope="module")
@@ -223,6 +225,74 @@ def test_a_row_that_does_not_fit_is_refused_with_lengths_that_do(topo):
     assert "cuts 3 example(s) and leaves out" in p.refusal["suggestions"][0]
     shorter = freeze_recipe(data(8192), context=40960, seq_len=offered)
     assert pick(topo, 8, 32, row=8192, recipe=shorter).status == "feasible"
+
+
+@pytest.mark.parametrize("card,own", [(8, dict(micro_batch=4)), (8, dict(micro_batch=2)), (8, {}), (6, dict(micro_batch=1))])
+def test_every_row_length_offered_fits_with_the_settings_given(topo, card, own):
+    """The same command with nothing changed but ``--seq``: the user's split is kept, so it may hold less than a free choice."""
+    p = pick(topo, card, 64, row=2048, **own)
+    assert p.status == "refused"
+    offered = [int(s.split()[1]) for s in p.refusal["suggestions"] if s.startswith("--seq ")]
+    for n in (512, 1024):
+        recipe = freeze_recipe(data(2048), context=40960, seq_len=n)
+        fits = recipe.rows_per_update % own.get("micro_batch", 1) == 0 and pick(topo, card, 64, row=2048, recipe=recipe, **own).status == "feasible"
+        assert fits == (n in offered), n
+
+
+def test_a_refusal_that_is_not_about_memory_says_what_it_is_about(topo, layer_major):
+    p = pick(topo, 48, 128, loop="layer_major", constraints=Constraints(expert_residency=("device",)))
+    assert p.refusal["reasons"] == ["layer by layer refuses experts on the card: there are no copies to save"] and not p.refusal["suggestions"]
+    p = pick(topo, 12, 64, constraints=Constraints(target_s_per_step=0.01))
+    first, offer = p.refusal["reasons"][0], p.refusal["suggestions"][0]
+    assert first.startswith("no way that fits reaches 0.01 s a step: host-to-device traffic alone needs") and "row length" not in p.render()
+    seconds = float(offer.split()[1])
+    assert pick(topo, 12, 64, constraints=Constraints(target_s_per_step=seconds)).status == "feasible"
+    assert pick(topo, 12, 64, constraints=Constraints(target_s_per_step=seconds - 0.02)).status == "refused"
+
+
+def test_memory_that_cannot_be_read_is_called_that(topo):
+    m, unknown = machine(12, 64), Fact(None, "unknown", "the driver gave no answer")
+    no_card, no_host = replace(m, gpus=(replace(m.gpus[0], memory_free=unknown),)), replace(m, host=replace(m.host, memory_available=unknown))
+    for hardware, what, option, budget in ((no_card, "the free memory of Test GPU", "--vram", "vram_budget"),
+                                           (no_host, "this machine's free memory", "--ram", "ram_budget")):
+        recipe = freeze_recipe(data(512), context=40960)
+        known = dict(data_profile=packed(data(512), recipe.seq_len))
+        p = choose(topo, hardware, recipe, **known)
+        assert p.refusal["reasons"] == [f"{what} could not be read, so no plan can be checked against it"]
+        assert p.refusal["suggestions"] == [f"{option} N: the GiB this run may use"] and " 0.00 GiB" not in p.render()
+        assert choose(topo, hardware, recipe, Constraints(**{budget: 40 * GiB}), **known).status == "feasible"
+
+
+@pytest.mark.parametrize("setting", ["attention_dropout", "router_jitter_noise"])
+def test_a_model_that_draws_random_numbers_is_not_run_layer_by_layer(layer_major, setting):
+    """The layer-major step refuses it at the first update: the plan must not send the run there."""
+    noisy = qwen(**{setting: 0.1})
+    assert f"{setting} 0.1" in experts4bit.layer_major_refusal(noisy)
+    p = pick(noisy, 12, 64)
+    assert p.status == "feasible" and {t["loop"] for t in p.provenance["choice"]["tried"]} == {"stock"}
+
+
+def test_layer_by_layer_without_a_dataset_is_held_to_the_same_rules(topo, layer_major):
+    dense = describe_model(tr.Qwen3Config(architectures=["Qwen3ForCausalLM"], num_hidden_layers=2))
+    w = Workload(seq_len=512, micro_batch=1, grad_accum=4, loop="layer_major")
+    assert "only a mixture-of-experts model takes it" in plan(dense, machine(24, 64), w).refusal["reasons"][0]
+    assert "at least two parts" in plan(topo, machine(24, 64), replace(w, grad_accum=1)).refusal["reasons"][0]
+    assert plan(topo, machine(24, 64), w).status == "feasible"
+
+
+def test_a_receipt_of_one_loop_does_not_speak_for_the_other(topo, layer_major):
+    p = pick(topo, 12, 64)
+    assert p.workload.loop == "layer_major"
+    seen = {"run_id": "r1", "status": "OK", "model": p.model, "setup": p.selected.setup, "hardware": p.hardware,
+            "measured": {"device_peak_bytes": GiB}, "workload": {"loop": "layer_major", "grad_accum": p.workload.grad_accum,
+                                                                "tokens_per_microbatch": p.workload.tokens_per_microbatch}}
+    at = [topo.model, p.selected.setup]
+    gpu = machine(12, 64).gpus[0]
+    assert _observed([seen], *at, p.workload, gpu) is seen
+    assert _observed([seen], *at, replace(p.workload, loop="stock"), gpu) is None
+    assert _observed([seen], *at, replace(p.workload, grad_accum=2), gpu) is None
+    stock = {**seen, "workload": {k: v for k, v in seen["workload"].items() if k != "loop"}}           # a receipt from before loops were recorded
+    assert _observed([stock], *at, p.workload, gpu) is None and _observed([stock], *at, replace(p.workload, loop="stock"), gpu) is stock
 
 
 def test_a_dense_model_gets_the_split_that_fits_and_a_refused_one_its_reason():

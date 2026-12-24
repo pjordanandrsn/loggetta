@@ -170,6 +170,8 @@ def test_cli_a_micro_batch_splits_the_update_and_never_sets_it(monkeypatch, tmp_
     for given, rows in (((), (1, 1)), (("--micro-batch", "4"), (4, 4)), (("--rows-per-update", "6", "--micro-batch", "3"), (6, 3))):
         assert run(*given, dataset=False) == rows
     assert run("--loop", "layer-major") == (8, 1) and seen["loop"] == "layer_major" and run() and seen["loop"] is None
+    assert run("--loop", "layer-major", "--micro-batch", "2") and seen["recipe"].given == ("--seq 1024", "--micro-batch 2", "--loop layer-major")
+    assert "--loop is how a training update runs" in run("--loop", "stock", "--workload", "serve", dataset=False)
     assert "4 rows at a time do not divide an update of 6 rows" in run("--rows-per-update", "6", "--micro-batch", "4", dataset=False)
 
 

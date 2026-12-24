@@ -8,6 +8,7 @@ measured on the machine.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
 from .plan import Constraints, ExecutionPlan, GiB
@@ -34,7 +35,7 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     """The plan for ``recipe`` on ``hardware``: feasible with the way that ranks first, or refused with what would fit."""
     from .backends import BACKENDS
     from .model import Refused
-    from .planner import plan
+    from .planner import loop_refusal, plan
 
     backends = BACKENDS if backends is None else backends
     admitted = [] if isinstance(topology, Refused) else [b for b in backends if b.refusal(topology) is None]
@@ -52,7 +53,7 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
 
     def try_all(r, profile):
         plans = []
-        for w in ways(r, offered, micro_batch=micro_batch if r is recipe else None, loop=loop):
+        for w in ways(r, offered, micro_batch=micro_batch, loop=loop):
             p = plan(topology, hardware, w, constraints, backends=backends, observations=observations, data_profile=profile,
                      checkpoint=checkpoint, recipe=r)
             plans.append(p)
@@ -62,11 +63,7 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
 
     plans = try_all(recipe, data_profile)
     if not plans:
-        why = [w for b in admitted for w in [getattr(b, "layer_major_refusal", lambda t: None)(topology)] if w]
-        if not any(hasattr(x, "ways") for x in admitted):
-            why = ["only experts kept in host memory gain from it, so only a mixture-of-experts model takes it"]
-        raise ValueError("--loop layer-major cannot run here: " + (why[0] if why else
-                         f"it needs an update in at least two parts, and this one of {recipe.rows_per_update} row(s) runs in one"))
+        raise ValueError(loop_refusal(admitted, topology, recipe.rows_per_update))
     last = plans[-1]
     if last.status == "refused" and "closest" not in last.refusal:
         return last
@@ -91,19 +88,31 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
         return replace(best, reasons=(*best.reasons[:n], *said, *best.reasons[n:]),
                        provenance={**best.provenance, "choice": {"tried": tried, "next": _entry(fits[1]) if len(fits) > 1 else None}})
 
-    # Nothing fits. Say what would, and never cut a row on our own.
     closest = min(plans, key=_smallest)
-    lengths = [n for n in ROW_LENGTHS if n < recipe.seq_len]
-    fitting = []
+    refused = lambda reasons, suggestions: replace(  # noqa: E731
+        closest, refusal={**closest.refusal, "reasons": reasons, "suggestions": suggestions},
+        provenance={**closest.provenance, "choice": {"tried": tried, "next": None}})
+    too_slow = [c for p in plans for c in p.alternatives if c.rejected and all(r.startswith("host-to-device traffic") for r in c.rejected)]
+    if too_slow:                                            # it would fit: the user's time per step is what no way reaches
+        best = min(too_slow, key=lambda c: c.bounds["s_per_step_lower_bound"])
+        return refused([f"no way that fits reaches {constraints.target_s_per_step:g} s a step: {best.rejected[0]}"],
+                       [f"--target-s-per-step {_up(best.bounds['s_per_step_lower_bound'])} or more, or leave it out"])
+    if _smallest(closest) == NO_PRICE:                      # no setup was priced, so memory is not what stands in the way
+        return refused(closest.refusal["reasons"], [])
+
+    # Nothing fits. Say what would, and never cut a row on our own.
     isolated = (data_profile or {}).get("packing_mode") == "isolated"
     own_update = any(g.startswith(("--rows-per-update", "--grad-accum")) for g in recipe.given)
-    for n in reversed(lengths):
-        shorter = replace(recipe, seq_len=n, rows_per_update=recipe.rows_per_update if own_update else max(1, UPDATE_TOKENS // n),
-                          **(dict(steps=1, epochs=None) if isolated else dict(steps=None, epochs=1.0)))
-        got = try_all(shorter, _at_length(data_profile, n))
-        if any(p.status == "feasible" for p in got):
-            fitting = [m for m in lengths if m <= n]
-            break
+
+    def fits_at(n):
+        """The same command with ``--seq n``: every setting of the user's holds there too."""
+        rows = recipe.rows_per_update if own_update else max(1, UPDATE_TOKENS // n)
+        if rows % (micro_batch or 1):
+            return False
+        shorter = replace(recipe, seq_len=n, rows_per_update=rows, **(dict(steps=1, epochs=None) if isolated else dict(steps=None, epochs=1.0)))
+        return any(p.status == "feasible" for p in try_all(shorter, _at_length(data_profile, n)))
+
+    fitting = [n for n in ROW_LENGTHS if n < recipe.seq_len and fits_at(n)]
     why = f"this machine holds rows of {fitting[-1]:,} tokens at most" if fitting else "no usual row length fits this machine"
     reasons = [f"no way to run an update of {recipe.rows_per_update} row(s) of {recipe.seq_len:,} tokens fits; {len(plans)} were tried, "
                f"the closest: {describe(closest.workload)}, {closest.refusal['reasons'][0]}"]
@@ -119,8 +128,7 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
                            + (": the text is split at other places, none is lost" if data_profile and not isolated else ""))
     else:
         reasons.insert(0, why)
-    return replace(closest, refusal={**closest.refusal, "reasons": reasons, "suggestions": suggestions},
-                   provenance={**closest.provenance, "choice": {"tried": tried, "next": None}})
+    return refused(reasons, suggestions)
 
 
 def _at_length(profile, n: int):
@@ -135,9 +143,17 @@ def _priced(c) -> bool:
     return all(r.startswith(("device ", "host ")) for r in c.rejected)
 
 
+NO_PRICE = (1 << 62, 0)
+
+
 def _smallest(p) -> tuple:
     """The least memory any setup of a refused plan needs."""
-    return min(((c.device_bytes, c.host_bytes) for c in p.alternatives if _priced(c)), default=(1 << 62, 0))
+    return min(((c.device_bytes, c.host_bytes) for c in p.alternatives if _priced(c)), default=NO_PRICE)
+
+
+def _up(seconds: float) -> str:
+    """Two decimals, never below ``seconds``."""
+    return f"{math.ceil(seconds * 100) / 100:.2f}"
 
 
 def _entry(p) -> dict:

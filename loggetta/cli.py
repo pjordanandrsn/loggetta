@@ -149,6 +149,8 @@ def _plan(a):
         raise ValueError("use --steps or --epochs, not both: with --epochs the planner derives the steps")
     profile = recipe = None
     loop = a.loop and a.loop.replace("-", "_")
+    if loop and a.workload != "train":
+        raise ValueError("--loop is how a training update runs: it does not apply to a serving plan")
     if data is None:
         from .recipe import check_split
 

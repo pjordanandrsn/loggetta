@@ -41,6 +41,11 @@ jobs:
           python -m pip freeze | grep -i -E "^(experts4bit|grouped-nf4|torch|transformers|bitsandbytes|peft)"
       - name: Test
         run: pytest -q
+      - name: The table of choices on file must be tested, not skipped
+        if: matrix.lane == 'backend main'
+        run: |
+          pytest -q -rs tests/test_choose.py -k "table_on_file" | tee table.out
+          grep -q "1 passed" table.out && ! grep -q -i "skipped" table.out
       - name: The absmax digest regression must run, not skip (#47)
         if: matrix.lane == 'released backend'
         run: |

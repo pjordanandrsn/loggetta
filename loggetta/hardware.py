@@ -619,10 +619,13 @@ def _probe_host(root: str = "/sys/fs/cgroup") -> Host:
     else:
         cpus = _fact(visible, "reported", "scheduler affinity")
     if cg:
-        avail = cg["limit"] - (cg["usage"] or 0) + cg["reclaimable"]
-        mem_avail = Fact(max(0, avail), "reported",
-                         f"cgroup {cg['version']}: limit - usage + reclaimable page cache "
-                         f"({cg['reclaimable'] / GiB:.1f} GiB of it is page cache)")
+        avail = max(0, cg["limit"] - (cg["usage"] or 0) + cg["reclaimable"])
+        note = (f"cgroup {cg['version']}: limit - usage + reclaimable page cache "
+                f"({cg['reclaimable'] / GiB:.1f} GiB of it is page cache)")
+        free = mi.get("MemAvailable")
+        if free is not None and free < avail:              # a limit promises nothing: the machine itself has less to give
+            avail, note = free, f"/proc/meminfo MemAvailable: less than the cgroup limit leaves ({avail / GiB:.1f} GiB)"
+        mem_avail = Fact(avail, "reported", note)
         limit = Fact(cg["limit"], "reported", f"cgroup {cg['version']} memory limit")
     else:
         mem_avail = _fact(mi.get("MemAvailable"), "reported", "/proc/meminfo MemAvailable")

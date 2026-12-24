@@ -131,3 +131,15 @@ def test_an_amd_profile_round_trips_with_its_arch():
     amd = HardwareProfile(gpus=tuple(parse_rocm_smi(ROCM_SMI)), host=p.host, platform=p.platform)
     back = HardwareProfile.from_dict(json.loads(json.dumps(amd.to_dict())))
     assert back.gpus[0].arch == "gfx942" and back.gpus[0].vendor == "amd"
+
+
+def test_the_smaller_of_the_limit_and_the_free_memory_counts(tmp_path, monkeypatch):
+    """A container may be allowed 32 GiB on a machine that has 10 left."""
+    from loggetta import hardware
+
+    (tmp_path / "memory.max").write_text(str(32 << 30))
+    (tmp_path / "memory.current").write_text(str(1 << 30))
+    for free, expected, said in ((10, 10, "less than the cgroup limit leaves (31.0 GiB)"), (100, 31, "limit - usage"), (None, 31, "limit - usage")):
+        monkeypatch.setattr(hardware, "_meminfo", lambda: {} if free is None else {"MemAvailable": free << 30})
+        fact = hardware._probe_host(str(tmp_path)).memory_available
+        assert fact.value == expected << 30 and said in fact.note

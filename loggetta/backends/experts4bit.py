@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import inspect
 import itertools
+import os
 from dataclasses import dataclass, field
 
 from ..shareable import match_key as shared_label
@@ -81,7 +82,20 @@ def describe(model, *, revision=None, trust_remote_code=False):
     except ImportError as e:
         raise NoModelProvider("no model-family provider installed: experts4bit-qlora with arch.topology is "
                               f"required to describe a model ({e})") from e
-    return describe_moe(model, revision=revision, trust_remote_code=trust_remote_code)
+    topology = describe_moe(model, revision=revision, trust_remote_code=trust_remote_code)
+    object.__setattr__(topology, "random_draws", _random_draws(model, revision, trust_remote_code))      # no field of the runtime's has it
+    return topology
+
+
+def _random_draws(model, revision, trust_remote_code) -> str | None:
+    """The settings by which a model's own forward draws random numbers in training (dropout, router noise), or None."""
+    if isinstance(model, (str, os.PathLike)):
+        from transformers import AutoConfig
+
+        model = AutoConfig.from_pretrained(model, revision=revision, trust_remote_code=trust_remote_code)
+    on = {f"{k} {v:g}" for part in {id(c): c for c in (model, model.get_text_config())}.values() for k, v in part.to_dict().items()
+          if ("dropout" in k or k == "router_jitter_noise") and isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0}
+    return ", ".join(sorted(on)) or None
 
 
 def refusal(topology) -> str | None:
@@ -569,6 +583,8 @@ def layer_major_refusal(topology) -> str | None:
         return "this experts4bit-qlora cannot price a layer-major step"
     if topology.architecture not in layer_major.SUPPORTED:
         return f"experts4bit-qlora's layer-major step does not support {topology.architecture or topology.model_type}"
+    if getattr(topology, "random_draws", None):
+        return f"this model draws random numbers in its forward ({topology.random_draws}), and layer by layer would draw them in another order"
     return None
 
 

@@ -677,6 +677,12 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
     problem = c_compiler_problem(hardware.host, gpu)
     if problem is not None:                     # Triton cannot build its startup helper here: the run would die late
         return refuse([problem[0]], suggestions=problem[1])
+    unread = [(what, option) for what, option, asked, fact in (
+        (f"the free memory of {gpu.name}", "--vram", constraints.vram_budget, gpu.memory_free),
+        ("this machine's free memory", "--ram", constraints.ram_budget, hardware.host.memory_available)) if asked is None and fact.value is None]
+    if unread:                                  # not known is not zero: no estimate can be held against it
+        return refuse([f"{' and '.join(what for what, _ in unread)} could not be read, so no plan can be checked against it"],
+                      suggestions=[f"{option} N: the GiB this run may use" for _, option in unread])
     if torch_facts is not None and torch_facts.version is not None and torch_facts.available is None:
         warnings.append(f"could not ask torch {torch_facts.version} whether it can use the GPU "
                         f"({torch_facts.note}); the plan assumes it can")
@@ -696,6 +702,12 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
     if not usable:
         return refuse([f"no installed backend plans {workload.kind!r} workloads yet "
                        f"(backends: {', '.join(b.NAME for b in backends)}; they plan {sorted({w for b in backends for w in b.WORKLOADS})})"])
+
+    if workload.kind == "train" and workload.loop != "stock":
+        runs = [b for b in usable if workload.loop in _loops(b)(topology, workload.grad_accum)]
+        if not runs:
+            return refuse([loop_refusal(usable, topology, workload.rows_per_update)], suggestions=["leave out --loop"])
+        usable = runs
 
     dev_over, host_over, reserve_frac, reserve_meta = _overheads(hardware, gpu, observations, backends)
     link_gbps, link_basis, link_src = link_bandwidth(gpu, observations)
@@ -880,6 +892,20 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
     return ExecutionPlan(status="feasible", selected=sel, alternatives=tuple(feasible[1:]) + tuple(infeasible),
                          reasons=tuple(reasons), warnings=tuple(warnings), performance=perf,
                          provenance=prov, band=band, **common)
+
+
+def _loops(backend):
+    """``(topology, parts) -> the loops`` a backend runs an update in."""
+    return getattr(backend, "ways", lambda topology, parts: ["stock"])
+
+
+def loop_refusal(backends, topology, rows: int) -> str:
+    """Why none of ``backends`` runs this model's update of ``rows`` rows layer by layer."""
+    why = [w for b in backends for w in [getattr(b, "layer_major_refusal", lambda t: None)(topology)] if w]
+    if not any(hasattr(b, "ways") for b in backends):
+        why = ["only experts kept in host memory gain from it, so only a mixture-of-experts model takes it"]
+    return "--loop layer-major cannot run here: " + (why[0] if why else f"it needs an update in at least two parts, and this one of {rows} "
+                                                                        "row(s) runs in one")
 
 
 def _suggest(topology, workload, constraints, budget, closest, backends, statuses, dev_over, host_over,
