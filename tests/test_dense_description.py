@@ -51,9 +51,15 @@ def test_qwen2_bias_and_tied_head_are_described():
     assert q.bias and q.role == "attn_in" and t.tied_embeddings and t.head_params == 0
 
 
-def test_gemma2_softcapping_rules_out_sdpa():
+@pytest.mark.parametrize("declared", [True, False])
+def test_gemma2_softcapping_rules_out_sdpa(monkeypatch, declared):
+    """Whether transformers declares sdpa for Gemma-2 (some releases do; 5.27.1 does not), it is never a valid choice."""
+    from transformers.models.gemma2.modeling_gemma2 import Gemma2PreTrainedModel
+
+    monkeypatch.setattr(Gemma2PreTrainedModel, "_supports_sdpa", declared)
     t = dense.describe(tr.Gemma2Config(**SMALL, head_dim=16))
-    assert "sdpa" in t.attention_impls and "sdpa" not in t.attention_valid_impls
+    assert ("sdpa" in t.attention_impls) is declared
+    assert "sdpa" not in t.attention_valid_impls and "eager" in t.attention_valid_impls
     assert any("softcapping" in n and "SDPA" in n for n in t.attention_notes)
     assert t.unclassified == ()
 

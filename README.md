@@ -157,17 +157,16 @@ Multi-GPU execution, server launch and throughput prediction remain outside the 
 
 ## Measured results
 
-The included **experts4bit-qlora runtime and grouped-nf4-gemm kernels** do the compute.
-Their speed results below come from matched training runs, not planner benchmarks.
+| Memory check · Qwen3-30B-A3B · RTX 5090 | Process peak |
+| :--- | ---: |
+| Planned, after calibration from earlier runs | **24.54 GiB** |
+| Measured | **24.34 GiB** |
 
-| Workload | Result |
-| :--- | :--- |
-| **Qwen3-30B-A3B QLoRA · RTX 5090** | Unsloth spends **1.92×** e4b's GPU time per step, and **2.80×** its wall-clock time on an AMD EPYC 7713 host. Comparable held-out loss; Unsloth peaked lower (24.27 vs 26.16 GB). [Result](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69.md) |
-| **Why two numbers** | GPU time doesn't depend on the host. Unsloth runs about 14× e4b's CPU operations per step, so its wall-clock time grows on a slower host. Earlier wall-clock readings, before e4b's current defaults: 2.352× and 2.468×. |
-| **Planner memory check · Qwen3-30B-A3B · RTX 5090** | After calibration from earlier runs: **24.54 GiB** estimated process peak, **24.34 GiB** measured. One in-sample case, not a guarantee. In the MoE audit re-run with training plans no longer borrowing another model's reserve (`evidence/2026-10-09-moe-plan-vs-driver-no-borrow`), today's planner puts no RTX A2000 training plan under its measured peak, in sample (the replan section; older recorded plans were). [Plan vs run](https://github.com/pjordanandrsn/loggetta/blob/main/docs/RESULTS.md) · [MoE audit](https://github.com/pjordanandrsn/loggetta/blob/main/evidence/2026-10-09-moe-plan-vs-driver-no-borrow/README.md) |
+One in-sample case, not a guarantee. [Plan against run](https://github.com/pjordanandrsn/loggetta/blob/main/docs/RESULTS.md) ·
+[the check over more models and cards](https://github.com/pjordanandrsn/loggetta/blob/main/evidence/2026-10-09-moe-plan-vs-driver-no-borrow/README.md)
 
-The comparison used torch 2.12.1+cu130 and transformers 5.5.0 for both frameworks, with matched adapters, initialization, and tokens.
-Results apply to those workloads and hosts. See the runtime's [current results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STATUS.md) for newer packed-training work.
+Speed belongs to the runtime and kernels, and is measured there: see their
+[current results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STATUS.md). Loggetta does not predict it.
 
 ## Three projects, one install
 
