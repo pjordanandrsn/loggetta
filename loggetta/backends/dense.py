@@ -465,6 +465,10 @@ def _attn_choice(topology, status):
     return "eager"
 
 
+#: the setup fields that change how a step is computed and not what it learns; any other enters the recipe's digest
+COMPUTED = ("placement", "attn_impl", "loss_chunk")
+
+
 def candidates(topology, workload, constraints, status) -> list:
     """Setups worth estimating, as dicts. Fields in ``constraints.fixed`` are not varied."""
     fixed = dict(constraints.fixed)

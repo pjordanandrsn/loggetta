@@ -460,19 +460,22 @@ def resolve_data(workload: Workload, profile: dict | None):
         if packed.get("seq_len") != workload.seq_len:
             raise ValueError(f"the data profile was packed for seq {packed.get('seq_len')}, not {workload.seq_len}: "
                              "profile the data again at this seq")
-        supply, per_step, unit = packed["rows"], workload.micro_batch * workload.grad_accum, "packed rows"
+        supply, per_step, unit, row = packed["rows"], workload.rows_per_update, "packed rows", 1
         per_step_text = "rows per optimizer step (micro-batch x grad-accum)"
         step_parts = "micro-batch or grad-accum"
     else:
-        supply, per_step, unit = tokens, workload.tokens_per_microbatch * workload.grad_accum, "tokens"
+        supply, per_step, unit, row = tokens, workload.rows_per_update * workload.seq_len, "tokens", workload.seq_len
         per_step_text = "tokens per optimizer step (seq x micro-batch x grad-accum)"
         step_parts = "seq, micro-batch or grad-accum"
     reasons, warnings = [], []
     if workload.epochs is not None:
-        workload = replace(workload, steps=max(1, int(workload.epochs * supply // per_step)))
+        rows = max(1, int(workload.epochs * supply // row))    # every row of the pass trains: the last update may be smaller
+        short = rows % workload.rows_per_update
+        workload = replace(workload, steps=max(1, math.ceil(rows / workload.rows_per_update)), rows=rows if short else None)
         reasons.append(f"steps {workload.steps}: {workload.epochs:g} epoch(s) of {supply:,} {unit} at {per_step:,} "
-                       f"{per_step_text}")
-    needed = workload.steps * per_step
+                       f"{per_step_text}" + (f"; the last one has the {short} row(s) left over" if short else ""))
+        per_step = min(per_step, workload.total_rows * row)
+    needed = workload.total_rows * row
     repeat = bool((workload.data or {}).get("repeat"))
     allowed = math.inf if repeat else (math.ceil(workload.epochs) if workload.epochs is not None else 1)
     passes = needed / supply
@@ -575,16 +578,26 @@ def load_bound_warning(lb: dict) -> str:
 
 
 def plan(topology, hardware, workload: Workload, constraints: Constraints = Constraints(), *, backends=None,
-         observations=(), data_profile: dict | None = None, checkpoint: dict | None = None) -> ExecutionPlan:
+         observations=(), data_profile: dict | None = None, checkpoint: dict | None = None,
+         recipe=None) -> ExecutionPlan:
     """The ExecutionPlan for ``workload`` on ``hardware``. ``data_profile`` is the training data's profile
     (``data.encode_dataset``), read before planning; with it the plan states what the data holds and refuses data that
     cannot cover the plan, and ``epochs`` resolve to steps. ``checkpoint`` (``model.checkpoint_size``) prices the
-    load-time host bound (:func:`load_bound`): a warning when it exceeds what is available, never a refusal."""
+    load-time host bound (:func:`load_bound`): a warning when it exceeds what is available, never a refusal. ``recipe``
+    (``recipe.freeze_recipe``) is what ``workload`` was made from: its reasons and digest go on the plan."""
     backends = BACKENDS if backends is None else backends
     if constraints.objective not in OBJECTIVES:
         raise ValueError(f"objective must be one of {OBJECTIVES}")
     gpu = hardware.gpu(constraints.device)
     workload, reasons, warnings, data_refusal = resolve_data(workload, data_profile)
+    if recipe is not None:
+        reasons[:0] = [f"recipe, from the data alone: {why}" for why in recipe.reasons]
+        if data_profile is not None:
+            from .recipe import few_updates
+
+            isolated = data_profile.get("packing_mode") == "isolated"
+            few = few_updates(workload, *((data_profile["packed"]["rows"], 1) if isolated else (data_profile["tokens"], workload.seq_len)))
+            warnings[:0] = [few] if few else []
     data_lines = data_memory_lines(workload, data_profile)
     if workload.data is not None:
         warnings.append("Data preparation buffers and temporary token-file disk space are not included in the "
@@ -842,6 +855,10 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
     warnings += getattr(b, "plan_warnings", lambda *a: [])(sel.setup, gpu)
     warnings += getattr(b, "scope_warnings", lambda *a: [])(topology, sel.setup, workload)
     prov = {"backend_versions": st.versions}
+    if recipe is not None:
+        learned = {k: v for k, v in sel.setup.items() if k not in getattr(b, "COMPUTED", ())}
+        owner = common["model"] or {}
+        prov["recipe_sha256"] = recipe.digest(model=model_label(owner.get("model")), revision=owner.get("revision"), **learned)
     env = getattr(b, "estimate_env", lambda: None)()
     if env is not None:                                    # the switches the estimate read, so execute can check them
         prov["estimate_env"] = env

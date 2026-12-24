@@ -41,6 +41,24 @@ def topo():
     return describe_model(cfg)
 
 
+def test_the_recipe_digest_moves_with_what_is_learned_and_not_with_how(topo):
+    """One recipe on two machines: the same digest, unless rank, scaling, targets or the frozen weights' precision differ."""
+    from loggetta.recipe import freeze_recipe
+
+    r = freeze_recipe({"rows": 9, "tokens": 9000, "lengths": {"max": 500}, "packing_mode": "isolated", "options": None}, steps=60)
+
+    def digest(free_gib=12.0, **fixed):
+        p = plan(topo, hw(free_gib), r.workload(1), Constraints(fixed={"attn_4bit": False, **fixed}), recipe=r)
+        assert p.status == "feasible"
+        return p.provenance["recipe_sha256"]
+
+    base = digest()
+    for how in (dict(expert_residency="host"), dict(expert_residency="host", pin=False), dict(expert_kernel="reference")):
+        assert digest(**how) == base == digest(free_gib=24.0)
+    for what in (dict(r=16), dict(alpha=32), dict(adapter_dtype="fp32"), dict(train_attention=False), dict(attn_4bit=True)):
+        assert digest(**what) != base
+
+
 def _resident_bytes(topo, seq=512):
     p = plan(topo, hw(), Workload(seq_len=seq), Constraints(expert_residency=("device",), fixed={"attn_4bit": False}))
     return p.selected.device_bytes

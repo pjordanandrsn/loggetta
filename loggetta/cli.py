@@ -39,25 +39,31 @@ def _common(p):
     p.add_argument("--instruction-field", default="instruction")
     p.add_argument("--input-field", default="input")
     p.add_argument("--output-field", default="output")
-    p.add_argument("--shuffle-data", action="store_true", help="shuffle rows deterministically with --seed")
+    p.add_argument("--shuffle-data", action=argparse.BooleanOptionalAction, default=None,
+                   help="train on the rows in an order drawn with --seed (default with --dataset)")
+    p.add_argument("--seed", type=int, help="draws the order of the rows and the adapters' first values (default 0)")
     p.add_argument("--repeat-data", action="store_true", help="explicitly allow repeating a short dataset")
     p.add_argument("--packing", choices=("auto", "concat", "isolated"), default="auto",
                    help="auto = isolated for chat and alpaca (each example attends only to itself), concat for text")
     p.add_argument("--loss", choices=("auto", "all", "assistant"), default="auto",
                    help="which tokens train: auto = assistant turns (chat) or the response (alpaca), every token for text")
-    p.add_argument("--learning-rate", type=float, default=2e-4, help="the peak learning rate (default 2e-4)")
-    p.add_argument("--lr-schedule", choices=("cosine", "constant"), default="cosine",
+    p.add_argument("--learning-rate", type=float, help="the peak learning rate (default 2e-4)")
+    p.add_argument("--lr-schedule", choices=("cosine", "constant"),
                    help="cosine (default): linear warmup, then cosine decay to 10%% of the peak; constant: no decay")
     p.add_argument("--warmup-steps", type=int, help="linear warmup steps (default: 3%% of the steps under cosine)")
     p.add_argument("--workload", default="train", choices=("train", "serve"))
-    p.add_argument("--seq", type=int, default=512)
-    p.add_argument("--micro-batch", type=int, default=1)
-    p.add_argument("--grad-accum", type=int, default=1)
-    p.add_argument("--steps", type=int, help="optimizer steps (default 20; with --epochs the planner derives them)")
-    p.add_argument("--epochs", type=float, help="passes over --dataset; the planner derives --steps from its tokens")
+    p.add_argument("--seq", type=int, help="tokens in a row (default: the shortest usual length that cuts no example of "
+                                           "--dataset; 512 for the demonstration)")
+    p.add_argument("--rows-per-update", type=int, help="rows behind one optimizer update (default: 8,192 tokens' worth)")
+    p.add_argument("--micro-batch", type=int, help="rows run at a time, to save memory; it must divide the update and does not change "
+                                                   "it (without --dataset the update is one micro-batch)")
+    p.add_argument("--grad-accum", type=int, help="micro-batches behind one update: sets the update to micro-batch (default 1) x "
+                                                  "grad-accum rows")
+    p.add_argument("--steps", type=int, help="optimizer steps (default: one pass over --dataset; 20 for the demonstration)")
+    p.add_argument("--epochs", type=float, help="passes over --dataset; the planner derives --steps from it")
     p.add_argument("--context", type=int, help="serve: tokens per sequence, prompt + output (default 4096)")
     p.add_argument("--concurrency", type=int, help="serve: sequences decoded together (default 1)")
-    p.add_argument("--optimizer", default="adamw", choices=("adamw", "adamw_8bit"))
+    p.add_argument("--optimizer", choices=("adamw", "adamw_8bit"), help="default adamw")
     p.add_argument("--device", type=int, default=0)
     p.add_argument("--vram", help="device budget in GiB (default: free now)")
     p.add_argument("--ram", help="host budget in GiB (default: available now)")
@@ -76,6 +82,45 @@ def _common(p):
     p.add_argument("--hardware", help="plan for a saved hardware profile (inspect --json) instead of probing this machine")
 
 
+def _update(a) -> tuple:
+    """``(rows behind an update, rows run at a time)`` from the options, None where the user left it open. ``--micro-batch`` alone says
+    nothing about the update."""
+    rows, split, accum = a.rows_per_update, a.micro_batch, a.grad_accum
+    for name, value in (("--rows-per-update", rows), ("--micro-batch", split), ("--grad-accum", accum)):
+        if value is not None and value < 1:
+            raise ValueError(f"{name} must be at least 1")
+    if accum is None:
+        return rows, split
+    if rows is None:
+        return (split or 1) * accum, split or 1
+    if rows != (split or rows // accum) * accum:
+        raise ValueError((f"--micro-batch {split} x " if split else "") + f"--grad-accum {accum} does not make --rows-per-update {rows}")
+    return rows, rows // accum
+
+
+def _recipe(a, data: dict):
+    """The recipe for the user's data, settled before the hardware is looked at, and the workload and profile it gives."""
+    from . import data as data_mod
+    from .model import context_length
+    from .recipe import freeze_recipe
+
+    if a.workload != "train":
+        raise ValueError("training data does not apply to a serving plan")
+    rows, split = _update(a)
+    settings = {k: getattr(a, k) for k in ("steps", "epochs", "optimizer", "learning_rate", "lr_schedule", "warmup_steps",
+                                           "seed") if getattr(a, k) is not None}
+    given = tuple(f"--{k.replace('_', '-')} {getattr(a, k)}" for k in
+                  ("seq", "rows_per_update", "micro_batch", "grad_accum", *settings) if getattr(a, k) is not None)
+    spec = data_mod.TrainingData.from_dict(data)
+    context = context_length(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
+    tokenizer = data_mod.load_tokenizer(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
+    with data_mod.encode_dataset(tokenizer, spec, context=context) as encoded:
+        recipe = freeze_recipe(encoded.profile, context=context, seq_len=a.seq, rows_per_update=rows, given=given, **settings)
+        if encoded.packing == "isolated":
+            encoded.profile["packed"] = data_mod.packing_summary(encoded, recipe.seq_len)
+        return recipe.workload(split or 1), encoded.profile, recipe
+
+
 def _plan(a):
     """Cheapest checks first: the workload and the dataset (read and tokenized, no weights), then the model's config,
     then the plan."""
@@ -91,27 +136,31 @@ def _plan(a):
                                      revision=a.dataset_revision, text_field=a.text_field,
                                      messages_field=a.messages_field, instruction_field=a.instruction_field,
                                      input_field=a.input_field, output_field=a.output_field,
-                                     shuffle=a.shuffle_data, repeat=a.repeat_data, loss=a.loss,
+                                     shuffle=a.shuffle_data is not False, repeat=a.repeat_data, loss=a.loss,
                                      packing=a.packing).to_dict()
     elif (a.dataset_config or a.dataset_revision or a.format != "auto" or a.split != "train"
-          or a.shuffle_data or a.repeat_data or a.loss != "auto" or a.packing != "auto" or a.text_field != "text"
+          or a.shuffle_data is not None or a.repeat_data or a.loss != "auto" or a.packing != "auto" or a.text_field != "text"
           or a.messages_field != "messages"
           or a.instruction_field != "instruction" or a.input_field != "input" or a.output_field != "output"):
         raise ValueError("dataset options require --dataset; omit them all for the Alpaca demonstration")
     if a.epochs is not None and a.steps is not None:
         raise ValueError("use --steps or --epochs, not both: with --epochs the planner derives the steps")
-    w = Workload(kind=a.workload, seq_len=a.seq, micro_batch=a.micro_batch, grad_accum=a.grad_accum,
-                 steps=a.steps if a.steps is not None else 20, epochs=a.epochs,
-                 optimizer=a.optimizer, context_len=a.context or (4096 if a.workload == "serve" else None),
-                 concurrency=a.concurrency or (1 if a.workload == "serve" else None),
-                 data=data, learning_rate=a.learning_rate,
-                 lr_schedule=a.lr_schedule if a.workload == "train" else "constant",
-                 warmup_steps=a.warmup_steps if a.workload == "train" else None)
-    profile = None
-    if data is not None:                     # every row validated and tokenized before the model is looked at
-        tokenizer = data_mod.load_tokenizer(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
-        with data_mod.encode_dataset(tokenizer, data_mod.TrainingData.from_dict(data), seq_len=a.seq) as encoded:
-            profile = encoded.profile
+    profile = recipe = None
+    if data is None:
+        from .recipe import check_split
+
+        rows, split = _update(a)
+        split = split or 1
+        check_split(rows or split, split)
+        w = Workload(kind=a.workload, seq_len=a.seq or 512, micro_batch=split, grad_accum=(rows or split) // split,
+                     steps=a.steps if a.steps is not None else 20, epochs=a.epochs,
+                     optimizer=a.optimizer or "adamw", context_len=a.context or (4096 if a.workload == "serve" else None),
+                     concurrency=a.concurrency or (1 if a.workload == "serve" else None),
+                     learning_rate=2e-4 if a.learning_rate is None else a.learning_rate,
+                     lr_schedule=(a.lr_schedule or "cosine") if a.workload == "train" else "constant",
+                     warmup_steps=a.warmup_steps if a.workload == "train" else None, seed=a.seed)
+    else:                                    # every row validated and tokenized before the model is looked at
+        w, profile, recipe = _recipe(a, data)
     topo = describe_model(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
     if a.hardware:
         from .hardware import HardwareProfile
@@ -126,7 +175,7 @@ def _plan(a):
                     allow_development_executor=a.allow_development_executor)
     from .model import checkpoint_size
 
-    return plan(topo, hw, w, c, observations=load_observations(a.observations), data_profile=profile,
+    return plan(topo, hw, w, c, observations=load_observations(a.observations), data_profile=profile, recipe=recipe,
                 checkpoint=checkpoint_size(a.model, revision=a.revision))
 
 
@@ -162,7 +211,7 @@ def main(argv=None) -> int:
     pe = sub.add_parser("execute", help="run a saved feasible plan (plan --out) through its backend; write a receipt")
     pe.add_argument("plan", help="a plan written by plan --out")
     pe.add_argument("--out", default="receipts", help="receipt directory")
-    pe.add_argument("--seed", type=int, default=0)
+    pe.add_argument("--seed", type=int, help="only for a plan that carries none (default 0)")
     pe.add_argument("--adapter-out", help="fresh adapter directory (default: OUT/RUN_ID/adapter)")
     pe.add_argument("--allow-development-executor", action="store_true",
                     help="explicitly permit an executor still awaiting its registered GPU proof")
@@ -173,7 +222,6 @@ def main(argv=None) -> int:
     pt = sub.add_parser("train", help="plan, then execute a feasible plan through its backend and write a receipt")
     _common(pt)
     pt.add_argument("--out", default="receipts", help="receipt directory")
-    pt.add_argument("--seed", type=int, default=0)
     pt.add_argument("--adapter-out", help="fresh adapter directory (default: OUT/RUN_ID/adapter)")
     a = ap.parse_args(argv)
 

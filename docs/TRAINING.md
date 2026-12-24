@@ -13,15 +13,33 @@ guarantee that execution cannot run out of memory.
 
 ## One command
 
-Prepare a dataset file containing enough text for the requested steps, then run:
-
 ```bash
-loggetta train Qwen/Qwen3-30B-A3B \
-  --dataset ./data/train.jsonl --format text --text-field text \
-  --seq 512 --micro-batch 1 --steps 20 \
-  --learning-rate 0.0002 --seed 42 \
-  --out runs/my-training --adapter-out adapters/my-adapter
+loggetta train Qwen/Qwen3-30B-A3B --dataset ./data/train.jsonl
 ```
+
+That trains once on every row. What is learned is settled by your data, before the hardware is looked at:
+
+| setting | if you give nothing | to choose it |
+|---|---|---|
+| tokens in a row | the shortest of 512, 1,024, 2,048, 4,096, 8,192 that cuts no example, then steps of 1,024; 2,048 for running text | `--seq` |
+| rows in one optimizer update | 8,192 tokens' worth, at least one row | `--rows-per-update` |
+| passes over the data | one, each row in an order drawn with `--seed`; the last update may be smaller | `--epochs` or `--steps`, `--no-shuffle-data` |
+| learning rate | 0.0002, 3% warmup, cosine decay | `--learning-rate`, `--lr-schedule`, `--warmup-steps` |
+
+A setting you give always wins, and the plan lists it. The machine decides only how an update is run, for example two rows at a
+time (`--micro-batch`): the update is still the mean over all its trained tokens, so the gradient is the same up to rounding. That
+keeps the recipe the same on every machine, not the final weights bit for bit. `--micro-batch` must divide the update; to change the
+update itself, use `--rows-per-update` or `--grad-accum`.
+
+**One exception.** When memory is short, the plan may store frozen weights in 4 bits: the attention layers of a mixture-of-experts
+model, or all layers of a dense one. The adapters then learn on slightly different weights. The plan says when it does this, and
+`--fix attn_4bit=false` (dense: `--fix base=bf16`) forbids it. Rank, scaling and targets never depend on the machine.
+
+A small file gives few updates. Below 50 the plan starts with a warning and the `--epochs` that reaches 50. Fifty is a rule of thumb,
+not a measured limit.
+
+If an example is longer than the model takes, nothing is cut on its own. Loggetta stops before loading, names the rows, and says what
+each shorter `--seq` would leave out.
 
 No checkpoint weights are published or uploaded. Data stays local except when you explicitly select a Hub dataset
 and it is downloaded. Logs and run reports identify the source and token hash; they do not embed your example text.
@@ -33,14 +51,14 @@ before sharing them.
 ```bash
 loggetta plan Qwen/Qwen3-30B-A3B \
   --dataset ./data/train.jsonl --format text \
-  --seq 512 --micro-batch 1 --steps 20 --out plan.json
+  --seq 512 --micro-batch 1 --steps 20 --seed 42 --out plan.json
 
-loggetta execute plan.json --seed 42 \
+loggetta execute plan.json \
   --out runs/my-training --adapter-out adapters/my-adapter
 ```
 
-Data settings and learning rate are part of the plan. `execute` does not silently replace them. Make a new plan
-to change the dataset or token dimensions.
+Data settings, learning rate and seed are part of the plan, and `execute` refuses another seed: it would train on the rows
+in another order. Make a new plan to change any of them.
 
 **Your dataset is read before the plan is made.** Every row is validated and tokenized first, before the model's
 config is even fetched. The plan carries the result as a data profile:
@@ -202,8 +220,8 @@ most tightly, with up to 64 rows open; this is deterministic.
 - The rest of a row is EOS padding, never trained.
 - An example longer than `--seq` is truncated. The plan states how many tokens, and how many trained ones, that
   drops.
-- With `--shuffle-data`, the *rows* are shuffled by the execution `--seed`, so the packing is fixed by the data and
-  `--seq` alone.
+- The *rows* are shuffled by the plan's `--seed` (`--no-shuffle-data` keeps their order), so the packing is fixed by
+  the data and `--seq` alone.
 - The plan counts the data in packed rows: `--epochs` and the "reads it once" suggestion are in rows.
 
 Two costs, both stated in the plan:
@@ -230,16 +248,16 @@ The plan consumes exactly:
 steps * gradient_accumulation * micro_batch * sequence_length
 ```
 
-input tokens. This counts input positions, not the number of shifted loss targets. Under concatenated packing a final
+input tokens, less the rows a smaller last update leaves out. This counts input positions, not the number of shifted loss targets. Under concatenated packing a final
 example may be cut at the token budget, and the report records its unused tail. Under isolated packing rows hold whole
-examples, so nothing is cut at the budget. By default user data is read in order. `--shuffle-data` makes
-the order deterministic for the execution `--seed`.
+examples, so nothing is cut at the budget. User data is read in an order drawn with `--seed`; `--no-shuffle-data` reads it as it is.
 
 `--epochs N` (instead of `--steps`) reads the dataset N times. The plan records the derived steps:
 
 ```text
-steps = floor(N * dataset_tokens / (sequence_length * micro_batch * gradient_accumulation)), at least 1   # concatenated
-steps = floor(N * packed_rows / (micro_batch * gradient_accumulation)), at least 1                         # isolated
+rows = floor(N * dataset_tokens / sequence_length)     # concatenated
+rows = floor(N * packed_rows)                          # isolated
+steps = ceil(rows / rows_per_update)                   # the last update has the rows left over
 ```
 
 A dataset too short for the requested steps is refused by the plan, which suggests the steps that read it once.

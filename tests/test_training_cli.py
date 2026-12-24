@@ -2,6 +2,8 @@
 import json
 from dataclasses import replace
 
+import pytest
+
 import loggetta
 from loggetta.cli import main
 from loggetta.execution import execute
@@ -23,8 +25,9 @@ def stub_planner(monkeypatch):
         seen["checkpoint_asked"] = (model, revision)
         return {"bytes": 7, "files": 1, "source": "stub"}
     monkeypatch.setattr(loggetta.model, "checkpoint_size", checkpoint_size)
-    def plan(topology, hardware, workload, constraints, *, observations, data_profile=None, checkpoint=None):
-        seen.update(workload=workload, data_profile=data_profile, checkpoint=checkpoint)
+    monkeypatch.setattr(loggetta.model, "context_length", lambda *a, **k: 4096)
+    def plan(topology, hardware, workload, constraints, *, observations, data_profile=None, checkpoint=None, recipe=None):
+        seen.update(workload=workload, data_profile=data_profile, checkpoint=checkpoint, recipe=recipe)
         return replace(a_plan(), workload=workload, constraints=constraints, data_profile=data_profile)
     monkeypatch.setattr(loggetta, "plan", plan)
     return seen
@@ -91,6 +94,22 @@ def test_cli_execute_forwards_output_without_replanning(monkeypatch, tmp_path):
     assert seen["adapter_dir"] == str(tmp_path / "adapter") and seen["seed"] == 17
 
 
+def test_a_plan_keeps_its_seed_and_refuses_another(monkeypatch, tmp_path):
+    from loggetta.execution import PlanNotExecutable
+    seen = {}
+    def run(plan, *, seed, log, adapter_dir, run_id):
+        seen["seed"] = seed
+        return {"status": "OK", "measured": {}, "correctness": {}, "engaged": {}, "data": {}}
+    monkeypatch.setattr(experts4bit, "executor", lambda kind: run)
+    old = a_plan()
+    planned = replace(old, workload=replace(old.workload, seed=3))
+    for plan, given, used in ((old, None, 0), (old, 17, 17), (planned, None, 3), (planned, 3, 3)):
+        assert execute(plan, hardware=hw(), seed=given, prov={"sources": {}})["provenance"]["seed"] == used == seen["seed"]
+    with pytest.raises(PlanNotExecutable, match="order of seed 3: for seed 0"):
+        execute(planned, hardware=hw(), seed=0, prov={"sources": {}})
+    assert "seed" not in old.to_dict()["workload"] and ExecutionPlan.from_dict(planned.to_dict()).workload.seed == 3
+
+
 def test_cli_profiles_the_dataset_before_planning_and_saves_the_profile(monkeypatch, tmp_path):
     seen = stub_planner(monkeypatch)
     data = tmp_path / "train.jsonl"
@@ -127,6 +146,28 @@ def test_cli_trains_with_warmup_and_cosine_by_default(monkeypatch, tmp_path):
     assert seen["workload"].lr_schedule == "constant" and seen["workload"].warmup_steps == 5
     assert main(["plan", "org/Model", "--workload", "serve"]) == 0
     assert seen["workload"].lr_schedule == "constant"                   # a server has no learning rate
+def test_cli_a_micro_batch_splits_the_update_and_never_sets_it(monkeypatch, tmp_path, capsys):
+    """Saving memory must not change what is learned: only --rows-per-update and --grad-accum say how many rows are an update."""
+    seen = stub_planner(monkeypatch)
+    data = tmp_path / "train.jsonl"
+    data.write_text("".join(json.dumps({"text": "x" * 60}) + "\n" for _ in range(40)))
+
+    def run(*options, dataset=True):
+        code = main(["plan", "org/Model", "--seq", "1024", *(["--dataset", str(data)] if dataset else []), *options])
+        w = seen.pop("workload", None)
+        return (w.rows_per_update, w.micro_batch) if code == 0 else capsys.readouterr().err
+
+    assert run()[0] == 8 and run("--micro-batch", "1") == (8, 1) and run("--micro-batch", "4") == (8, 4)
+    assert "do not divide an update of 8 rows; these do: 1, 2, 4, 8" in run("--micro-batch", "3")
+    assert run("--grad-accum", "3") == (3, 1) and run("--micro-batch", "2", "--grad-accum", "3") == (6, 2)
+    assert run("--rows-per-update", "6", "--grad-accum", "2") == (6, 3) and run("--rows-per-update", "6", "--micro-batch", "2") == (6, 2)
+    assert "--grad-accum 4 does not make --rows-per-update 6" in run("--rows-per-update", "6", "--grad-accum", "4")
+    assert "--micro-batch must be at least 1" in run("--micro-batch", "0")
+    for given, rows in (((), (1, 1)), (("--micro-batch", "4"), (4, 4)), (("--rows-per-update", "6", "--micro-batch", "3"), (6, 3))):
+        assert run(*given, dataset=False) == rows
+    assert "4 rows at a time do not divide an update of 6 rows" in run("--rows-per-update", "6", "--micro-batch", "4", dataset=False)
+
+
 def test_cli_loss_choice_is_part_of_the_dataset_options(monkeypatch, tmp_path, capsys):
     seen = stub_planner(monkeypatch)
     assert main(["plan", "org/Model", "--loss", "assistant"]) == 2

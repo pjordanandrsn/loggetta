@@ -57,6 +57,18 @@ def describe_model(model, *, revision=None, trust_remote_code=False, backends=No
     return Refused(described[0][1], described[0][0], {name: why for name, _t, why in described})
 
 
+def context_length(model, *, revision=None, trust_remote_code=False) -> int | None:
+    """The longest sequence the model's config says it takes, or None when it does not say. Reads ``config.json`` only."""
+    from transformers import AutoConfig
+
+    try:
+        config = AutoConfig.from_pretrained(model, revision=revision, trust_remote_code=trust_remote_code)
+    except (OSError, ValueError, KeyError):     # describe_model reads the same file and says what is wrong with it
+        return None
+    n = getattr(config.get_text_config(), "max_position_embeddings", None)
+    return n if isinstance(n, int) and n > 1 else None
+
+
 #: the weight files a ``from_pretrained`` load reads: safetensors when the checkpoint has any, else the pickle formats
 WEIGHT_SUFFIXES = ((".safetensors",), (".bin", ".pt", ".pth"))
 

@@ -45,6 +45,10 @@ class Workload:
     lr_schedule: str = "constant"
     #: linear warmup steps; None = the schedule's default (3% of the steps under cosine, none under constant)
     warmup_steps: int | None = None
+    #: rows trained in all, when the last update holds fewer than ``rows_per_update``; None = every update is full
+    rows: int | None = None
+    #: draws the order of the rows and the adapters' first values; None = given to ``execute`` (plans made before recipes)
+    seed: int | None = None
 
     def __post_init__(self):
         for name in ("seq_len", "micro_batch", "grad_accum", "steps"):
@@ -75,9 +79,28 @@ class Workload:
                                               or not isinstance(self.warmup_steps, int) or self.warmup_steps < 0):
             raise ValueError("warmup_steps must be a non-negative integer")
 
+        if self.seed is not None and (isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0):
+            raise ValueError("seed must be a non-negative integer")
+        if self.rows is not None and not (self.steps - 1) * self.rows_per_update < self.rows <= self.steps * self.rows_per_update:
+            raise ValueError(f"{self.rows} rows are not {self.steps} updates of {self.rows_per_update} rows, the last one "
+                             "possibly smaller")
+
     @property
     def tokens_per_microbatch(self) -> int:
         return self.seq_len * self.micro_batch
+
+    @property
+    def rows_per_update(self) -> int:
+        """Rows behind one optimizer update. How they are split (``micro_batch`` x ``grad_accum``) is the machine's business."""
+        return self.micro_batch * self.grad_accum
+
+    @property
+    def total_rows(self) -> int:
+        return self.rows if self.rows is not None else self.steps * self.rows_per_update
+
+    def update_rows(self, step: int) -> range:
+        """The rows of update ``step`` (from 0): the same for every split."""
+        return range(step * self.rows_per_update, min((step + 1) * self.rows_per_update, self.total_rows))
 
 
 @dataclass(frozen=True)
@@ -184,6 +207,9 @@ class ExecutionPlan:
             del out["workload"]["lr_schedule"]
         if out["workload"]["warmup_steps"] is None:
             del out["workload"]["warmup_steps"]
+        for key in ("rows", "seed"):
+            if out["workload"][key] is None:
+                del out["workload"][key]
         if out["data_profile"] is None:
             del out["data_profile"]
         if out["band"] is None:
@@ -214,7 +240,11 @@ class ExecutionPlan:
         shape = (f"{w.context_len} tokens per sequence x {w.concurrency} sequences" if w.kind == "serve" else
                  f"seq {w.seq_len} x micro-batch {w.micro_batch} (= {w.tokens_per_microbatch} tokens/forward), "
                  f"grad-accum {w.grad_accum}, {w.steps} steps")
-        out = [f"Model     {m.get('model')}  ({m.get('model_type')}; {m.get('summary', '')})",
+        from .recipe import FEW_UPDATES_TEXT
+
+        first = [x for x in self.warnings if x.startswith(FEW_UPDATES_TEXT)]      # before everything else, not at the end
+        out = [f"WARNING   {x}" for x in first] + [""] * bool(first)
+        out += [f"Model     {m.get('model')}  ({m.get('model_type')}; {m.get('summary', '')})",
                f"Workload  {w.kind}: {shape}",
                f"Budget    device {gb(self.budget['device'])} [{self.budget['device_source']}]   "
                f"host {gb(self.budget['host'])} [{self.budget['host_source']}]   "
@@ -262,8 +292,9 @@ class ExecutionPlan:
             if c.unmodelled:
                 out += ["", "Not modelled (each can make the real peak higher)"] + [f"  - {u}" for u in c.unmodelled]
         out += ["", "Why"] + [f"  - {r}" for r in self.reasons]
-        if self.warnings:
-            out += ["", "Warnings"] + [f"  - {x}" for x in self.warnings]
+        rest = [x for x in self.warnings if x not in first]
+        if rest:
+            out += ["", "Warnings"] + [f"  - {x}" for x in rest]
         if self.performance:
             out += ["", f"Performance  {self.performance.get('statement')}"]
         if self.selected is not None and "s_per_step_lower_bound" in self.selected.bounds:

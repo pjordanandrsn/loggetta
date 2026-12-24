@@ -583,13 +583,14 @@ class EncodedData:
 
 
 def encode_dataset(tokenizer, spec: TrainingData, *, cache_dir: str | None = None,
-                   seq_len: int | None = None) -> EncodedData:
+                   seq_len: int | None = None, context: int | None = None) -> EncodedData:
     """Validate and tokenize every row of ``spec``'s dataset, in source order, and profile the result.
 
     The profile is deterministic for the same file (or Hub revision), options and tokenizer, so a plan made from it is
     too. ``encoded_sha256`` covers each example's length and ids; ``execute`` compares it with a fresh encoding. Under
     isolated packing, ``seq_len`` (the plan's row length) is needed for the profile's packing summary: rows, fill and
-    what truncation to the row drops."""
+    what truncation to the row drops. The profile also names the longest examples and says what the usual row lengths,
+    and the model's ``context``, would cut."""
     import numpy as np
 
     ds, source = load_rows(spec)
@@ -599,7 +600,7 @@ def encode_dataset(tokenizer, spec: TrainingData, *, cache_dir: str | None = Non
     packing = resolve_packing(spec, fmt)
     folder = tempfile.TemporaryDirectory(prefix="training-tokens-", dir=cache_dir)
     path, mask_path = Path(folder.name) / "encoded.bin", Path(folder.name) / "encoded-mask.bin"
-    lengths, trained, digest, skipped = [], 0, hashlib.sha256(), 0
+    lengths, source_rows, trained, digest, skipped = [], [], 0, hashlib.sha256(), 0
     try:
         with path.open("wb") as stream, (mask_path.open("wb") if loss != "all" else _Null()) as mask_stream:
             for row, ex in enumerate(ds):
@@ -620,6 +621,7 @@ def encode_dataset(tokenizer, spec: TrainingData, *, cache_dir: str | None = Non
                     mask_stream.write(bits)
                     trained += int(sum(mask))
                 lengths.append(len(ids))
+                source_rows.append(row)
         lens = np.asarray(lengths, dtype=np.int64)
         offsets = np.concatenate(([0], np.cumsum(lens))).astype(np.int64)
         tokens = np.memmap(path, dtype="<i8", mode="r", shape=(int(offsets[-1]),))
@@ -645,6 +647,8 @@ def encode_dataset(tokenizer, spec: TrainingData, *, cache_dir: str | None = Non
         if spec.skip_empty_output:
             profile["rows_skipped_empty_output"] = skipped
         enc = EncodedData(folder, tokens, offsets, profile, source, fmt, loss, masks, packing)
+        profile["longest"] = [[source_rows[i], int(lens[i])] for i in np.argsort(-lens, kind="stable")[:LONGEST_NAMED]]
+        profile["cuts"] = [c for c in (cut_at(enc, n) for n in _offered_lengths(int(lens.max()), context)) if c["examples"]]
         if packing == "isolated" and seq_len is not None:
             profile["packed"] = packing_summary(enc, seq_len)
         return enc
@@ -695,20 +699,40 @@ def _pack(enc: EncodedData, n_blocks: int, seq_len: int, spec: TrainingData, *, 
                                "encoded_sha256": enc.profile["encoded_sha256"], "verified_against_plan": True})
 
 
+#: how many of the longest examples a profile names, by their row in the source
+LONGEST_NAMED = 5
+
+
+def _offered_lengths(longest: int, context: int | None) -> list:
+    """Row lengths below ``longest`` worth offering: the usual ones, their doublings, and the model's context."""
+    from .recipe import ROW_LENGTHS
+
+    at, n = {*ROW_LENGTHS, *([context] if context else [])}, ROW_LENGTHS[-1]
+    while n < longest:
+        n *= 2
+        at.add(n)
+    return sorted(n for n in at if n < longest)
+
+
+def cut_at(enc: EncodedData, seq_len: int) -> dict:
+    """What rows of ``seq_len`` tokens would cut from this encoding: examples, their tokens past the row, and how many of
+    those train."""
+    import numpy as np
+
+    over = np.flatnonzero(enc.lengths > seq_len)
+    tokens = int((enc.lengths[over] - seq_len).sum())
+    trained = tokens if enc.masks is None else sum(int(enc.mask(int(i))[seq_len:].sum()) for i in over)
+    return {"seq_len": seq_len, "examples": len(over), "tokens": tokens, "loss_tokens": trained}
+
+
 def packing_summary(enc: EncodedData, seq_len: int) -> dict:
     """What isolated packing does to this encoding at ``seq_len``: rows, how full they are, and what truncation drops."""
     lens = [int(n) for n in enc.lengths]
-    rows = pack_rows(lens, seq_len)
+    rows, cut = pack_rows(lens, seq_len), cut_at(enc, seq_len)
     kept = sum(min(n, seq_len) for n in lens)
-    over = [i for i, n in enumerate(lens) if n > seq_len]
-    lost_trained = 0
-    if enc.masks is not None:
-        lost_trained = sum(int(enc.mask(i)[seq_len:].sum()) for i in over)
-    elif enc.loss == "all":
-        lost_trained = sum(lens[i] - seq_len for i in over)
     return {"seq_len": seq_len, "rows": len(rows), "efficiency": round(kept / (len(rows) * seq_len), 4),
-            "truncated_examples": len(over), "truncated_tokens": sum(lens[i] - seq_len for i in over),
-            "truncated_loss_tokens": lost_trained, "window": PACK_WINDOW}
+            "truncated_examples": cut["examples"], "truncated_tokens": cut["tokens"],
+            "truncated_loss_tokens": cut["loss_tokens"], "window": PACK_WINDOW}
 
 
 def _pack_isolated(enc: EncodedData, n_blocks: int, seq_len: int, spec: TrainingData, *, seed: int, cache_dir,
@@ -730,7 +754,7 @@ def _pack_isolated(enc: EncodedData, n_blocks: int, seq_len: int, spec: Training
     folder = tempfile.TemporaryDirectory(prefix="training-tokens-", dir=cache_dir)
     paths = {k: Path(folder.name) / f"{k}.bin" for k in ("tokens", "mask", "positions")}
     written = passes = trained = used_examples = 0
-    digest, mask_digest = hashlib.sha256(), hashlib.sha256()
+    digest, mask_digest, position_digest = hashlib.sha256(), hashlib.sha256(), hashlib.sha256()
     try:
         with paths["tokens"].open("wb") as ft, paths["mask"].open("wb") as fm, paths["positions"].open("wb") as fp:
             while written < n_blocks:
@@ -757,7 +781,9 @@ def _pack_isolated(enc: EncodedData, n_blocks: int, seq_len: int, spec: Training
                     row_ids, row_mask = np.concatenate(ids), np.concatenate(mask)
                     ft.write(row_ids.tobytes())
                     fm.write(row_mask.tobytes())
-                    fp.write(np.concatenate(pos).tobytes())
+                    row_pos = np.concatenate(pos)
+                    fp.write(row_pos.tobytes())
+                    position_digest.update(row_pos.tobytes())
                     digest.update(row_ids.tobytes())
                     mask_digest.update(row_mask.tobytes())
                     trained += int(row_mask.sum())
@@ -772,6 +798,7 @@ def _pack_isolated(enc: EncodedData, n_blocks: int, seq_len: int, spec: Training
                 "token_stream_sha256": digest.hexdigest(), "token_encoding": "little-endian int64",
                 "token_cache_bytes": n_blocks * seq_len * 13, "loss": LOSS_TEXT[enc.loss],
                 "packing": PACKING_TEXT["isolated"], "loss_tokens": trained, "loss_mask_sha256": mask_digest.hexdigest(),
+                "position_sha256": position_digest.hexdigest(),
                 "tokenizer": {"name": getattr(tokenizer, "name_or_path", None),
                               "class": type(tokenizer).__name__, "eos_token_id": tokenizer.eos_token_id},
                 "encoded_sha256": enc.profile["encoded_sha256"], "verified_against_plan": verified}

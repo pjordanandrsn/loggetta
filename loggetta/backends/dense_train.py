@@ -163,7 +163,7 @@ def run(plan, *, seed=0, warmup=2, log=print, adapter_dir=None, run_id=None):   
     tokenizer = AutoTokenizer.from_pretrained(plan.model["model"], revision=plan.model.get("revision"),
                                               trust_remote_code=False)
     spec = TrainingData.from_dict(plan.workload.data)
-    blocks = plan.workload.steps * plan.workload.grad_accum * plan.workload.micro_batch
+    blocks = plan.workload.total_rows
     epochs = plan.workload.epochs
     start = time.perf_counter()
     with prepare_data(tokenizer, blocks, plan.workload.seq_len, spec, seed=seed,

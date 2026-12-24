@@ -126,7 +126,7 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
         log("No dataset supplied: using the documented Alpaca demonstration, repeated as needed.", flush=True)
     tok = AutoTokenizer.from_pretrained(plan.model["model"], revision=plan.model.get("revision"))
     t_data = time.perf_counter()
-    n_blocks = plan.workload.steps * plan.workload.grad_accum * plan.workload.micro_batch
+    n_blocks = plan.workload.total_rows
     epochs = getattr(plan.workload, "epochs", None)
     # a plan made from a data profile re-reads the data and refuses to go on if it is not what was planned
     with prepare_data(tok, n_blocks, plan.workload.seq_len, spec, seed=seed,
@@ -243,6 +243,51 @@ def run_status(ok: bool, meas: dict) -> str:
     return "ALARM" if not ok else "UNMEASURED" if meas.get("driver_unmeasured") else "OK"
 
 
+class NonFiniteLoss(ValueError):
+    pass
+
+
+def train_update(model, rows, micro_batch: int, blocks, masks=None, positions=None, device="cuda") -> float | None:
+    """The forward and backward of ONE optimizer update over ``rows`` (row numbers into ``blocks``), ``micro_batch`` rows at a
+    time; the update's loss, or None when no token in it trains. Gradients add up in ``.grad``; the caller steps.
+
+    How the rows are split changes nothing that is learned: every micro-batch's mean loss is weighted by its share of the
+    update's trained tokens, so the gradient is the mean over all of them for every split. A micro-batch with none is left out
+    (the mean over no target is not a number)."""
+    import torch
+
+    parts = [rows[i:i + micro_batch] for i in range(0, len(rows), micro_batch)]
+    if masks is None:                       # every token trains and rows are equally long: a part's share is its rows'
+        even = len(parts) if len(rows) % micro_batch == 0 else None
+        shares = [len(p) / len(rows) for p in parts]
+    else:                                   # a row's first token is never a target: labels shift by one
+        even = None
+        counts = [int(masks[p[0]:p[-1] + 1, 1:].sum()) for p in parts]
+        total = sum(counts)
+        if total == 0:
+            return None
+        shares = [n / total for n in counts]
+    acc = 0.0
+    for part, share in zip(parts, shares):
+        if not share:
+            continue
+        at = slice(part[0], part[-1] + 1)
+        ids = torch.tensor(blocks[at], dtype=torch.long, device=device)
+        labels = ids if masks is None else ids.masked_fill(torch.tensor(masks[at], device=device) == 0, -100)
+        extra = {} if positions is None else {
+            "position_ids": torch.tensor(positions[at], dtype=torch.long, device=device), "use_cache": False}
+        loss = model(input_ids=ids, labels=labels, **extra).loss
+        if not torch.isfinite(loss):
+            raise NonFiniteLoss
+        if even:
+            (loss / even).backward()
+            acc += float(loss.detach()) / even
+        else:
+            (loss * share).backward()
+            acc += float(loss.detach()) * share
+    return acc
+
+
 def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=0, warmup=2, log=print,
                prepared_data=None, device="cuda", frozen_digest=None, frozen_kind="expert") -> dict:
     """The measured loop, shared by every arm that must be comparable: fixed-shape packed blocks, configurable AdamW learning rate,
@@ -251,6 +296,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     from transformers import AutoTokenizer
 
     from ..measure import proc_status
+    from ..recipe import GRAD_CLIP, WEIGHT_DECAY
 
     if prepared_data is None:
         # Legacy direct benchmark arms retain the original demo data path. User execution always supplies
@@ -258,7 +304,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
         if w.data is not None:
             raise ValueError("custom data must be prepared before the model loads")
         tok = AutoTokenizer.from_pretrained(model_id, revision=revision)
-        blocks, data_info = packed_blocks(tok, w.steps * w.grad_accum * w.micro_batch, w.seq_len, seed=seed)
+        blocks, data_info = packed_blocks(tok, w.total_rows, w.seq_len, seed=seed)
     else:
         blocks, data_info = prepared_data.blocks, prepared_data.info
     is_cuda = torch.device(device).type == "cuda"
@@ -272,9 +318,9 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     if w.optimizer == "adamw_8bit":
         import bitsandbytes as bnb
 
-        opt = bnb.optim.AdamW8bit(trainable, lr=w.learning_rate)
+        opt = bnb.optim.AdamW8bit(trainable, lr=w.learning_rate, weight_decay=WEIGHT_DECAY)
     else:
-        opt = torch.optim.AdamW(trainable, lr=w.learning_rate)
+        opt = torch.optim.AdamW(trainable, lr=w.learning_rate, weight_decay=WEIGHT_DECAY)
     from ..schedule import describe as describe_lr, learning_rates
 
     lrs = learning_rates(w)
@@ -289,44 +335,19 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     # isolated packing: positions restart at 0 for each example; transformers then masks attention per example, but
     # only when no KV cache exists, so the call says use_cache=False rather than trusting the model's config
     positions = getattr(prepared_data, "positions", None) if prepared_data is not None else None
-    losses, step_s, k, skipped = [], [], 0, 0
+    losses, step_s, skipped = [], [], 0
     for step in range(w.steps):
         sync()
         ts = time.time()
         opt.zero_grad(set_to_none=True)
-        acc = 0.0
-        counts = total = None
-        if masks is not None:
-            # trained targets per micro-batch (a row's first token is never a target: labels shift by one). The step's
-            # gradient is the mean over all of them, so each micro-batch's mean loss is weighted by its share
-            counts = [int(masks[k + i * w.micro_batch:k + (i + 1) * w.micro_batch, 1:].sum())
-                      for i in range(w.grad_accum)]
-            total = sum(counts)
-            if total == 0:                                   # nothing in this step trains: no update
-                k += w.grad_accum * w.micro_batch
-                skipped += 1
-                continue
-        for i in range(w.grad_accum):
-            ids = torch.tensor(blocks[k:k + w.micro_batch], dtype=torch.long, device=device)
-            if masks is not None and counts[i] == 0:
-                k += w.micro_batch
-                continue
-            labels = ids if masks is None else ids.masked_fill(
-                torch.tensor(masks[k:k + w.micro_batch], device=device) == 0, -100)
-            extra = {} if positions is None else {
-                "position_ids": torch.tensor(positions[k:k + w.micro_batch], dtype=torch.long, device=device),
-                "use_cache": False}
-            k += w.micro_batch
-            loss = model(input_ids=ids, labels=labels, **extra).loss
-            if not torch.isfinite(loss):
-                raise ValueError(f"non-finite loss at step {step + 1}; training stopped before an optimizer update")
-            if masks is None:
-                (loss / w.grad_accum).backward()
-                acc += float(loss.detach()) / w.grad_accum
-            else:
-                (loss * (counts[i] / total)).backward()
-                acc += float(loss.detach()) * counts[i] / total
-        torch.nn.utils.clip_grad_norm_(trainable, 1.0, error_if_nonfinite=True)
+        try:
+            acc = train_update(model, w.update_rows(step), w.micro_batch, blocks, masks, positions, device)
+        except NonFiniteLoss:
+            raise ValueError(f"non-finite loss at step {step + 1}; training stopped before an optimizer update") from None
+        if acc is None:                                      # nothing in this step trains: no update
+            skipped += 1
+            continue
+        torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP, error_if_nonfinite=True)
         for group in opt.param_groups:
             group["lr"] = lrs[step]
         opt.step()
