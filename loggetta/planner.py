@@ -406,6 +406,8 @@ def _observed(observations, model, setup, workload, gpu):
     for obs in observations:
         if (shared_label(obs.get("model", {}).get("model")) == shared_label(model) and obs.get("setup") == setup
                 and obs.get("workload", {}).get("tokens_per_microbatch") == workload.tokens_per_microbatch
+                and obs.get("workload", {}).get("loop", "stock") == workload.loop
+                and (workload.loop == "stock" or obs["workload"].get("grad_accum") == workload.grad_accum)
                 and obs.get("hardware", {}).get("gpu", {}).get("name") == (gpu.name if gpu else None)
                 and obs.get("status") in MEASURED_STATUSES and obs.get("status") is not None):
             return obs
@@ -629,7 +631,8 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
         host_budget = hardware.host.memory_available.value or 0
         host_src = f"{hardware.host.memory_available.source}: available now"
     headroom = constraints.headroom if constraints.headroom is not None else headroom_policy(dev_budget)
-    host_headroom = host_headroom_policy(host_budget) if workload.kind == "serve" else 0
+    # a serving plan, and one made from a recipe: nobody is watching it, and the estimate has read low on host memory
+    host_headroom = host_headroom_policy(host_budget) if workload.kind == "serve" or recipe is not None else 0
     budget = {"device": int(dev_budget), "device_source": dev_src, "host": int(host_budget),
               "host_source": host_src, "headroom": int(headroom)}
     if host_headroom:
@@ -908,7 +911,7 @@ def _suggest(topology, workload, constraints, budget, closest, backends, statuse
         t = workload.tokens_per_microbatch
         while t > 16:
             t //= 2
-            w = Workload(**{**workload.__dict__, "seq_len": t, "micro_batch": 1})
+            w = Workload(**{**workload.__dict__, "seq_len": t, "micro_batch": 1, "rows": None})
             raw, _, refusals = b.estimate(topology, closest.setup, w)
             dev = int((1 + reserve_frac) * sum(r[2] for r in raw if r[1] == "device")) + sum(x.bytes for x in dev_over)
             if not refusals and dev + budget["headroom"] <= budget["device"]:

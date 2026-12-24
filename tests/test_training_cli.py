@@ -29,7 +29,11 @@ def stub_planner(monkeypatch):
     def plan(topology, hardware, workload, constraints, *, observations, data_profile=None, checkpoint=None, recipe=None):
         seen.update(workload=workload, data_profile=data_profile, checkpoint=checkpoint, recipe=recipe)
         return replace(a_plan(), workload=workload, constraints=constraints, data_profile=data_profile)
+    def choose(topology, hardware, recipe, constraints, *, micro_batch=None, loop=None, **known):
+        seen["loop"] = loop
+        return plan(topology, hardware, recipe.workload(micro_batch or 1), constraints, recipe=recipe, **known)
     monkeypatch.setattr(loggetta, "plan", plan)
+    monkeypatch.setattr("loggetta.choose.choose", choose)
     return seen
 
 
@@ -165,6 +169,7 @@ def test_cli_a_micro_batch_splits_the_update_and_never_sets_it(monkeypatch, tmp_
     assert "--micro-batch must be at least 1" in run("--micro-batch", "0")
     for given, rows in (((), (1, 1)), (("--micro-batch", "4"), (4, 4)), (("--rows-per-update", "6", "--micro-batch", "3"), (6, 3))):
         assert run(*given, dataset=False) == rows
+    assert run("--loop", "layer-major") == (8, 1) and seen["loop"] == "layer_major" and run() and seen["loop"] is None
     assert "4 rows at a time do not divide an update of 6 rows" in run("--rows-per-update", "6", "--micro-batch", "4", dataset=False)
 
 

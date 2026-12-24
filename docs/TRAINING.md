@@ -26,8 +26,9 @@ That trains once on every row. What is learned is settled by your data, before t
 | passes over the data | one, each row in an order drawn with `--seed`; the last update may be smaller | `--epochs` or `--steps`, `--no-shuffle-data` |
 | learning rate | 0.0002, 3% warmup, cosine decay | `--learning-rate`, `--lr-schedule`, `--warmup-steps` |
 
-A setting you give always wins, and the plan lists it. The machine decides only how an update is run, for example two rows at a
-time (`--micro-batch`): the update is still the mean over all its trained tokens, so the gradient is the same up to rounding. That
+A setting you give always wins, and the plan lists it. The machine decides only how an update is run: how many rows at a time
+(`--micro-batch`), part by part or layer by layer (`--loop`), and where the experts live (`--experts`). The plan names what it took, why, and
+the next in line; [CHOICES.md](CHOICES.md) shows the choice for machines from 8 to 80 GB. However it is run, the update is still the mean over all its trained tokens, so the gradient is the same up to rounding. That
 keeps the recipe the same on every machine, not the final weights bit for bit. `--micro-batch` must divide the update; to change the
 update itself, use `--rows-per-update` or `--grad-accum`.
 

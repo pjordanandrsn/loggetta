@@ -45,12 +45,12 @@ def rows(tmp_path_factory):
     return blocks[:4], masks[:4], positions[:4]
 
 
-def gradient(model, rows, which, micro_batch, masked=True):
+def gradient(model, rows, which, micro_batch, masked=True, loop="stock"):
     from loggetta.backends.experts4bit_train import train_update
 
     m = copy.deepcopy(model)
     blocks, masks, positions = rows
-    loss = train_update(m, which, micro_batch, blocks, masks if masked else None, positions, "cpu")
+    loss = train_update(m, which, micro_batch, blocks, masks if masked else None, positions, "cpu", loop)
     return loss, [None if p.grad is None else p.grad.clone() for p in m.parameters()]
 
 
@@ -66,6 +66,24 @@ def test_every_split_has_the_gradient_of_the_whole_update(model, rows, masked):
         assert loss == pytest.approx(whole, rel=1e-6)
         for a, b in zip(got, want):
             assert (a is None) == (b is None) and (a is None or far(a, b) < 1e-5)
+
+
+def test_layer_by_layer_has_the_gradient_of_the_whole_update(model, rows):
+    """Unequal trained tokens, a row that trains nothing, rows of several examples; a last update in one part takes the stock loop."""
+    layer_major = pytest.importorskip("experts4bit_qlora.engines.layer_major")
+    if "position_ids" not in getattr(layer_major, "BATCH_KEYS", ()):
+        pytest.skip("this experts4bit-qlora's layer-major step ignores where packed examples begin")
+    seen, step = [], layer_major.layer_major_step
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(layer_major, "layer_major_step", lambda model, batches, weights, **k: seen.append(len(batches)) or step(model, batches, weights, **k))
+        for masked in (True, False):
+            whole, want = gradient(model, rows, range(4), 4, masked)
+            for split in (3, 2, 1, 4):
+                loss, got = gradient(model, rows, range(4), split, masked, "layer_major")
+                assert loss == pytest.approx(whole, rel=1e-6)
+                for a, b in zip(got, want):
+                    assert (a is None) == (b is None) and (a is None or far(a, b) < 1e-5)
+    assert seen == [2, 2, 3, 2, 2, 4]                                        # the row that trains nothing is left out; one part never
 
 
 def test_an_unweighted_mean_would_be_another_gradient(model, rows):

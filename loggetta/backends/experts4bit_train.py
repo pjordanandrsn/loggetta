@@ -247,13 +247,14 @@ class NonFiniteLoss(ValueError):
     pass
 
 
-def train_update(model, rows, micro_batch: int, blocks, masks=None, positions=None, device="cuda") -> float | None:
+def train_update(model, rows, micro_batch: int, blocks, masks=None, positions=None, device="cuda",
+                 loop: str = "stock") -> float | None:
     """The forward and backward of ONE optimizer update over ``rows`` (row numbers into ``blocks``), ``micro_batch`` rows at a
     time; the update's loss, or None when no token in it trains. Gradients add up in ``.grad``; the caller steps.
 
     How the rows are split changes nothing that is learned: every micro-batch's mean loss is weighted by its share of the
     update's trained tokens, so the gradient is the mean over all of them for every split. A micro-batch with none is left out
-    (the mean over no target is not a number)."""
+    (the mean over no target is not a number). ``loop`` is the workload's (:class:`plan.Workload`)."""
     import torch
 
     parts = [rows[i:i + micro_batch] for i in range(0, len(rows), micro_batch)]
@@ -267,16 +268,27 @@ def train_update(model, rows, micro_batch: int, blocks, masks=None, positions=No
         if total == 0:
             return None
         shares = [n / total for n in counts]
-    acc = 0.0
-    for part, share in zip(parts, shares):
-        if not share:
-            continue
+
+    def batch(part) -> dict:
         at = slice(part[0], part[-1] + 1)
         ids = torch.tensor(blocks[at], dtype=torch.long, device=device)
         labels = ids if masks is None else ids.masked_fill(torch.tensor(masks[at], device=device) == 0, -100)
-        extra = {} if positions is None else {
-            "position_ids": torch.tensor(positions[at], dtype=torch.long, device=device), "use_cache": False}
-        loss = model(input_ids=ids, labels=labels, **extra).loss
+        return {"input_ids": ids, "labels": labels, **({} if positions is None else {
+            "position_ids": torch.tensor(positions[at], dtype=torch.long, device=device)})}
+
+    trained = [(p, s) for p, s in zip(parts, shares) if s]
+    if loop == "layer_major" and len(trained) > 1:          # one part has nothing to share a layer with
+        from experts4bit_qlora.engines.layer_major import layer_major_step
+
+        weights = [s for _, s in trained]
+        losses = layer_major_step(model, [batch(p) for p, _ in trained], weights)
+        acc = sum(float(x) * s for x, s in zip(losses, weights))
+        if not math.isfinite(acc):
+            raise NonFiniteLoss
+        return acc
+    acc = 0.0
+    for part, share in trained:
+        loss = model(**batch(part), **({} if positions is None else {"use_cache": False})).loss
         if not torch.isfinite(loss):
             raise NonFiniteLoss
         if even:
@@ -341,7 +353,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
         ts = time.time()
         opt.zero_grad(set_to_none=True)
         try:
-            acc = train_update(model, w.update_rows(step), w.micro_batch, blocks, masks, positions, device)
+            acc = train_update(model, w.update_rows(step), w.micro_batch, blocks, masks, positions, device, w.loop)
         except NonFiniteLoss:
             raise ValueError(f"non-finite loss at step {step + 1}; training stopped before an optimizer update") from None
         if acc is None:                                      # nothing in this step trains: no update

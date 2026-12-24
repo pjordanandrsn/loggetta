@@ -1,0 +1,234 @@
+"""How a settled recipe is run on a machine: the table of made-up machines on file (docs/CHOICES.md), and what must hold on any."""
+import inspect
+import json
+import os
+import pathlib
+import re
+from dataclasses import replace
+
+import pytest
+
+from loggetta import Constraints
+from loggetta.backends import experts4bit
+from loggetta.choose import choose
+from loggetta.data import TrainingData
+from loggetta.hardware import Fact
+from loggetta.plan import GiB, ExecutionPlan
+from loggetta.recipe import freeze_recipe
+
+tr = pytest.importorskip("transformers")
+pytest.importorskip("experts4bit_qlora.recipe")
+from loggetta.model import describe_model  # noqa: E402
+from test_planner import hw  # noqa: E402
+
+TABLE = pathlib.Path(__file__).parent.parent / "docs" / "CHOICES.md"
+OPTIONS = TrainingData("rows.jsonl", format="chat", shuffle=True).to_dict()
+CARDS, HOSTS, ROWS = (8, 10, 12, 16, 24, 32, 48, 80), (32, 64, 128), (512, 2048, 8192)
+
+
+REAL_ESTIMATE = experts4bit.estimate
+
+
+def machine(card, host, link=(4, 16)):
+    """A made-up machine with 4% of the card and 15% of the host memory already taken."""
+    m = hw(card * 0.96, host * 0.85)
+    gen, width = (Fact(v, "reported") for v in link)
+    return replace(m, gpus=(replace(m.gpus[0], memory_total=Fact(card * GiB, "reported"), pcie_gen_max=gen, pcie_gen_current=gen, pcie_width_max=width, pcie_width_current=width),))
+
+
+def data(longest=2000, n=4000):
+    """The profile of a chat dataset: three examples of the longest length, the others short."""
+    return {"rows": n, "tokens": n * 300, "loss_tokens": n * 150, "packing_mode": "isolated", "options": OPTIONS, "loss_mode": "assistant",
+            "loss": "assistant turns", "lengths": {"max": longest}, "longest": [[7, longest], [8, longest], [9, longest]],
+            "cuts": [{"seq_len": k, "examples": 3, "tokens": 3 * (longest - k), "loss_tokens": 3 * (longest - k)}
+                     for k in (512, 1024, 2048, 4096) if k < longest]}
+
+
+def packed(profile, seq_len):
+    return {**profile, "packed": {"seq_len": seq_len, "rows": 9000, "efficiency": 0.9, "truncated_examples": 0}}
+
+
+def qwen():
+    """Qwen3-30B-A3B's published shape; no weights."""
+    return describe_model(tr.Qwen3MoeConfig(
+        architectures=["Qwen3MoeForCausalLM"], hidden_size=2048, intermediate_size=6144, moe_intermediate_size=768, num_experts=128,
+        num_experts_per_tok=8, num_hidden_layers=48, num_attention_heads=32, num_key_value_heads=4, head_dim=128, vocab_size=151936,
+        max_position_embeddings=40960, decoder_sparse_step=1))
+
+
+@pytest.fixture(scope="module")
+def topo():
+    return qwen()
+
+
+def one_price_each():
+    """An estimate that takes each price once: it depends on the setup and the work, not on the machine."""
+    real, seen = experts4bit.estimate, {}
+
+    def estimate(topology, setup, w):
+        key = (id(topology), json.dumps(setup, sort_keys=True), w.tokens_per_microbatch, w.optimizer, w.loop,
+               w.grad_accum if w.loop == "layer_major" else 0)
+        return seen[key] if key in seen else seen.setdefault(key, real(topology, setup, w))
+
+    return estimate
+
+
+@pytest.fixture(scope="module", autouse=True)
+def remembered():
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(experts4bit, "estimate", one_price_each())
+        yield
+
+
+@pytest.fixture
+def layer_major(topo):
+    why = experts4bit.layer_major_refusal(topo)
+    if why:
+        pytest.skip(why)
+
+
+def pick(topo, card, host, row=2048, link=(4, 16), constraints=Constraints(), recipe=None, **k):
+    profile = data(row)
+    recipe = recipe or freeze_recipe(profile, context=40960)
+    return choose(topo, machine(card, host, link), recipe, constraints, data_profile=packed(profile, recipe.seq_len), **k)
+
+
+def cell(p) -> str:
+    if p.status == "refused":
+        fits = next((s.split()[1] for s in p.refusal["suggestions"] if s.startswith("--seq")), None)
+        return f"refused; {int(fits):,} tokens fit" if fits else "refused"
+    w, s = p.workload, p.selected.setup
+    return ", ".join(["in one go" if w.grad_accum == 1 else f"{w.grad_accum} parts" + (", layer by layer" if w.loop == "layer_major" else ""),
+                      "experts on the card" if s["expert_residency"] == "device" else "experts in host memory",
+                      *(["4-bit attention"] if s["attn_4bit"] else [])])
+
+
+def table(topo) -> list:
+    out = []
+    for card in CARDS:
+        same = {}
+        for host in HOSTS:
+            same.setdefault(tuple(cell(pick(topo, card, host, row)) for row in ROWS), []).append(str(host))
+        out += [f"| {card} | {', '.join(hosts)} | " + " | ".join(cells) + " |" for cells, hosts in same.items()]
+    return out
+
+
+def test_the_table_on_file_is_what_is_chosen(topo, layer_major):
+    """A change here is a change of what users get: read it, then run this file to write the new rows."""
+    on_file = [x for x in TABLE.read_text().splitlines() if x.startswith("| ") and x[2].isdigit()]
+    assert table(topo) == on_file
+
+
+@pytest.mark.parametrize("card,host", [(8, 32), (12, 32), (12, 64), (24, 64), (48, 128)])
+def test_the_link_changes_the_time_and_not_the_choice(topo, card, host):
+    slow, fast = (pick(topo, card, host, link=k) for k in ((3, 4), (5, 16)))
+    assert (slow.workload, slow.selected and slow.selected.setup) == (fast.workload, fast.selected and fast.selected.setup)
+
+
+def test_a_choice_keeps_every_margin_and_the_recipe(topo):
+    """On every machine: inside both budgets, the same rows in the same updates, and one digest unless attention is in 4 bits."""
+    digests, steps = {}, set()
+    for card in CARDS:
+        for host in HOSTS:
+            p = pick(topo, card, host)
+            if p.status == "refused":
+                continue
+            s, b, w = p.selected, p.budget, p.workload
+            assert s.device_bytes + b["headroom"] <= b["device"] and s.host_bytes + b["host_headroom"] <= b["host"]
+            assert b["host_headroom"] >= GiB
+            assert (w.rows_per_update, w.seq_len) == (4, 2048)
+            steps.add((w.steps, w.total_rows, w.seed, w.learning_rate))
+            digests.setdefault(s.setup["attn_4bit"], set()).add(p.provenance["recipe_sha256"])
+    assert len(steps) == 1 and all(len(d) == 1 for d in digests.values()) and digests
+
+
+def test_more_memory_is_never_a_slower_way(topo):
+    for host in HOSTS:
+        ranks = [experts4bit.update_rank(p.selected.setup, p.workload) for p in (pick(topo, c, host) for c in CARDS) if p.selected]
+        assert ranks == sorted(ranks, reverse=True) and ranks
+
+
+def test_given_settings_are_kept(topo, layer_major):
+    assert pick(topo, 48, 128, micro_batch=1).workload.grad_accum == 4
+    p = pick(topo, 48, 128, loop="layer_major")
+    assert p.workload.loop == "layer_major" and p.selected.setup["expert_residency"] == "host"
+    p = pick(topo, 48, 128, constraints=Constraints(expert_residency=("host",), fixed={"r": 16}))
+    assert p.selected.setup["r"] == 16 and p.selected.setup["expert_residency"] == "host"
+    with pytest.raises(ValueError, match="at least two parts"):
+        pick(topo, 48, 128, micro_batch=4, loop="layer_major")
+
+
+def test_the_choice_says_what_it_picked_and_why(topo, layer_major):
+    p = pick(topo, 12, 32)
+    said = "\n".join(p.reasons)
+    assert "an update's 4 row(s): 1 row(s) at a time, 4 parts, layer by layer" in said and "next in line: " in said
+    needs = re.search(r"experts on the card would save the copies, but the smallest such way needs ([\d.]+) GiB", said)
+    assert float(needs[1]) > 16                                             # the experts alone are 15 GiB
+    choice = p.provenance["choice"]
+    assert any(t["fits"] for t in choice["tried"]) and choice["next"]["fits"]
+    assert ExecutionPlan.from_dict(json.loads(p.to_json())).to_json() == p.to_json()
+
+
+def test_a_row_that_does_not_fit_is_refused_with_lengths_that_do(topo):
+    """Never a silent cut: the rows that cause it come first, and the length offered really fits."""
+    p = pick(topo, 8, 32, row=8192)
+    assert p.status == "refused"
+    first, second = p.refusal["reasons"][:2]
+    assert first.startswith("3 of 4,000 examples are longer than ") and "row 7 (8,192 tokens)" in first and "this machine holds rows of" in first
+    assert "no way to run an update of 1 row(s) of 8,192 tokens fits" in second
+    every = [pick(topo, 80, 128, row=8192, micro_batch=1, constraints=Constraints(fixed={"expert_residency": r, "attn_4bit": True}))
+             for r in ("host", "device")]
+    least = min(c.device_bytes for q in every for c in (q.selected, *q.alternatives) if c.device_bytes > GiB)
+    assert f"device {least / GiB:.2f} + headroom" in second                  # the closest way is the one that needs least
+    offered = int(p.refusal["suggestions"][0].split()[1])
+    assert "cuts 3 example(s) and leaves out" in p.refusal["suggestions"][0]
+    shorter = freeze_recipe(data(8192), context=40960, seq_len=offered)
+    assert pick(topo, 8, 32, row=8192, recipe=shorter).status == "feasible"
+
+
+def test_a_dense_model_gets_the_split_that_fits_and_a_refused_one_its_reason():
+    dense = describe_model(tr.Qwen3Config(
+        architectures=["Qwen3ForCausalLM"], hidden_size=5120, intermediate_size=17408, num_hidden_layers=40, num_attention_heads=40,
+        num_key_value_heads=8, head_dim=128, vocab_size=151936, max_position_embeddings=40960))
+    big, small = pick(dense, 80, 128), pick(dense, 16, 64)
+    assert {t["loop"] for t in big.provenance["choice"]["tried"]} == {"stock"} and len(big.provenance["choice"]["tried"]) == 3
+    assert big.workload.grad_accum == 1 and big.selected.backend == "dense" and small.workload.rows_per_update == 4
+    with pytest.raises(ValueError, match="--loop layer-major cannot run here: only .* mixture-of-experts"):
+        pick(dense, 80, 128, loop="layer_major")
+    p = pick(describe_model(tr.GPT2Config(architectures=["GPT2LMHeadModel"])), 80, 128)
+    assert p.status == "refused" and "choice" not in p.provenance
+
+
+def test_too_little_host_memory_is_refused(topo):
+    p = pick(topo, 12, 16)
+    assert p.status == "refused" and "host" in " ".join(p.refusal["reasons"])
+
+
+def test_choosing_leaves_no_trace(topo, monkeypatch):
+    """A pure function: the same answer twice, and neither the environment nor torch's random state moves."""
+    import torch
+
+    monkeypatch.setattr(experts4bit, "estimate", REAL_ESTIMATE)              # the prices for real, not remembered
+    env, rng = dict(os.environ), torch.get_rng_state()
+    assert pick(topo, 12, 32).to_json() == pick(topo, 12, 32).to_json()
+    assert dict(os.environ) == env and torch.equal(torch.get_rng_state(), rng)
+
+
+def test_layer_by_layer_is_offered_only_where_it_can_be_priced_and_run(topo, monkeypatch):
+    from experts4bit_qlora import recipe
+
+    real = recipe.estimate_qlora_footprint
+    monkeypatch.setattr(recipe, "estimate_qlora_footprint", lambda topology, setup, *, tokens_per_microbatch, optimizer="adamw": real(
+        topology, setup, tokens_per_microbatch=tokens_per_microbatch, optimizer=optimizer))
+    assert "layer_major_microbatches" not in inspect.signature(recipe.estimate_qlora_footprint).parameters
+    p = pick(topo, 24, 64)
+    assert p.status == "feasible" and {t["loop"] for t in p.provenance["choice"]["tried"]} == {"stock"}
+    with pytest.raises(ValueError, match="--loop layer-major cannot run here: this experts4bit-qlora"):
+        pick(topo, 24, 64, loop="layer_major")
+
+
+if __name__ == "__main__":                       # writes the rows of docs/CHOICES.md
+    experts4bit.estimate = one_price_each()
+    lines = [x for x in TABLE.read_text().splitlines() if not (x.startswith("| ") and x[2].isdigit())]
+    at = next(i for i, x in enumerate(lines) if x.startswith("|---")) + 1
+    TABLE.write_text("\n".join(lines[:at] + table(qwen()) + lines[at:]) + "\n")
