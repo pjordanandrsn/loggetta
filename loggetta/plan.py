@@ -45,6 +45,8 @@ class Workload:
     lr_schedule: str = "constant"
     #: linear warmup steps; None = the schedule's default (3% of the steps under cosine, none under constant)
     warmup_steps: int | None = None
+    #: rows trained in all, when the last update holds fewer than ``rows_per_update``; None = every update is full
+    rows: int | None = None
 
     def __post_init__(self):
         for name in ("seq_len", "micro_batch", "grad_accum", "steps"):
@@ -75,9 +77,26 @@ class Workload:
                                               or not isinstance(self.warmup_steps, int) or self.warmup_steps < 0):
             raise ValueError("warmup_steps must be a non-negative integer")
 
+        if self.rows is not None and not (self.steps - 1) * self.rows_per_update < self.rows <= self.steps * self.rows_per_update:
+            raise ValueError(f"{self.rows} rows are not {self.steps} updates of {self.rows_per_update} rows, the last one "
+                             "possibly smaller")
+
     @property
     def tokens_per_microbatch(self) -> int:
         return self.seq_len * self.micro_batch
+
+    @property
+    def rows_per_update(self) -> int:
+        """Rows behind one optimizer update. How they are split (``micro_batch`` x ``grad_accum``) is the machine's business."""
+        return self.micro_batch * self.grad_accum
+
+    @property
+    def total_rows(self) -> int:
+        return self.rows if self.rows is not None else self.steps * self.rows_per_update
+
+    def update_rows(self, step: int) -> range:
+        """The rows of update ``step`` (from 0): the same for every split."""
+        return range(step * self.rows_per_update, min((step + 1) * self.rows_per_update, self.total_rows))
 
 
 @dataclass(frozen=True)
@@ -184,6 +203,8 @@ class ExecutionPlan:
             del out["workload"]["lr_schedule"]
         if out["workload"]["warmup_steps"] is None:
             del out["workload"]["warmup_steps"]
+        if out["workload"]["rows"] is None:
+            del out["workload"]["rows"]
         if out["data_profile"] is None:
             del out["data_profile"]
         if out["band"] is None:
