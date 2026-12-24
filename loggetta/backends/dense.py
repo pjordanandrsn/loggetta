@@ -634,6 +634,11 @@ def estimate(topology, setup, workload):
     return lines, tuple(unmodelled), ()
 
 
+def learned_rank(setup: dict) -> tuple:
+    """What a setup changes about the weights the adapters learn on. It goes before speed when a recipe is planned."""
+    return (setup.get("base") != "bf16",)
+
+
 def speed_rank(setup: dict) -> tuple:
     return (setup.get("base") != "bf16", setup.get("placement") == "stream", setup.get("attn_impl") == "eager")
 

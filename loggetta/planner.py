@@ -113,7 +113,7 @@ DEFAULT_RESERVE_FRAC = 0.20
 
 
 def host_headroom_policy(budget: int) -> int:
-    """Host memory a serve plan leaves unused: max(1 GiB, 5% of the budget). The server's CPU tier allocates compute
+    """Host memory a serve plan, or a plan made from a recipe, leaves unused: max(1 GiB, 5% of the budget). The server's CPU tier allocates compute
     buffers no estimate prices (+0.72 GiB measured during generation on OLMoE-1B-7B, RTX A2000 seat, two solver runs)."""
     return max(GiB, int(HEADROOM_FRAC * budget))
 
@@ -823,7 +823,10 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
                                    rank=rank, rank_note=note, bounds=bounds))
     if not cands:
         return refuse(["no backend produced a candidate"])
-    feasible = sorted((c for c in cands if c.feasible), key=lambda c: (c.rank, c.backend))
+    # planning a recipe for speed: a setup that leaves the learned weights as they are goes before a faster one that does not
+    learned = {b.NAME: getattr(b, "learned_rank", lambda setup: ()) if recipe is not None and constraints.objective == "speed"
+               else lambda setup: () for b in usable}
+    feasible = sorted((c for c in cands if c.feasible), key=lambda c: (learned[c.backend](c.setup), c.rank, c.backend))
     infeasible = sorted((c for c in cands if not c.feasible), key=lambda c: (c.device_bytes, c.host_bytes))
     perf = {"statement": "not predicted: no performance model is calibrated for this backend yet; the ordering "
                          "below rests on measured relative speeds, not on a time estimate", "estimate": None}
@@ -888,8 +891,12 @@ def _suggest(topology, workload, constraints, budget, closest, backends, statuse
     if dev_short > 0:
         out.append(f"{dev_short / GiB:.2f} GiB more device memory (a larger --vram budget, or free what other "
                    "processes hold)")
-    if closest.host_bytes > budget["host"]:
-        out.append(f"{(closest.host_bytes - budget['host']) / GiB:.2f} GiB more host memory")
+    host_margin = budget.get("host_headroom", 0)
+    if closest.host_bytes + host_margin > budget["host"]:
+        need = closest.host_bytes
+        if host_margin:                                    # the margin is a share of the budget, so it grows with it
+            need = max(need + GiB, math.ceil(need / (1 - HEADROOM_FRAC)))
+        out.append(f"{(need - budget['host']) / GiB:.2f} GiB more host memory")
     if constraints.dense_reserve_policy is not None:
         return out + ["Explicit DQ10 policy: replan a registered subject/rung/setup; no default-policy relaxation."]
     for b in backends:
@@ -899,7 +906,7 @@ def _suggest(topology, workload, constraints, budget, closest, backends, statuse
             dev = int((1 + reserve_frac) * sum(r[2] for r in raw if r[1] == "device")) + sum(x.bytes for x in dev_over)
             host = sum(r[2] for r in raw if r[1] == "host") + sum(x.bytes for x in host_over)
             margin = max(budget["headroom"], getattr(b, "minimum_headroom", lambda *a: 0)(setup, dev))
-            if not refusals and dev + margin <= budget["device"] and host <= budget["host"]:
+            if not refusals and dev + margin <= budget["device"] and host + host_margin <= budget["host"]:
                 out.append(f"{words}: {dev / GiB:.2f} GiB device + {host / GiB:.2f} GiB host fits")
                 break
         else:

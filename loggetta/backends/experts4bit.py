@@ -577,14 +577,38 @@ def ways(topology, parts: int) -> list:
     return ["stock"] + (["layer_major"] if parts > 1 and layer_major_refusal(topology) is None else [])
 
 
+def learned_rank(setup: dict) -> tuple:
+    """What a setup changes about the weights the adapters learn on. It goes before speed when a recipe is planned."""
+    return (1 if setup.get("attn_4bit") else 0,)
+
+
+def _copies(setup: dict, workload) -> int:
+    return 0 if setup["expert_residency"] == "device" else 1 if workload.loop == "layer_major" else workload.grad_accum
+
+
 def update_rank(setup: dict, workload) -> tuple:
     """Speed order of ways to run one update, from measured relations: experts on the card; then the grouped kernel; then the fewest
     copies of the experts an update (layer by layer, four parts: 2.1 to 2.4 times the stock loop's speed on two cards and two
     models); then attention unquantized, pinned memory, and fewer, larger parts."""
-    on_card = setup["expert_residency"] == "device"
-    copies = 0 if on_card else 1 if workload.loop == "layer_major" else workload.grad_accum
     card, kernel, attn4, pin, kept = speed_rank(setup)
-    return card, kernel, copies, attn4, pin, workload.grad_accum, kept
+    return card, kernel, _copies(setup, workload), attn4, pin, workload.grad_accum, kept
+
+
+def faster_if(best, others) -> str | None:
+    """The faster way a user may ask for when keeping the learned weights as they are cost speed. ``best`` and ``others`` are
+    ``(setup, workload)`` pairs that fit."""
+    mine = update_rank(*best)[:3]
+    setup, w = min(others, key=lambda o: update_rank(*o), default=best)
+    if best[0]["attn_4bit"] or not setup["attn_4bit"] or update_rank(setup, w)[:3] >= mine:
+        return None
+    if setup["expert_residency"] == "device":
+        why = "the experts would fit on the card, with nothing to copy"
+    else:
+        once = "once" if _copies(setup, w) == 1 else f"{_copies(setup, w)} times"
+        why = f"the experts would be copied {once} an update and not {mine[2]} times"
+        if mine[2] >= 4 and w.loop == "layer_major":
+            why += " (2.1 to 2.4 times as fast at four, where measured)"
+    return f"faster on this machine with --fix attn_4bit=true: {why}; the adapters then learn on slightly different weights"
 
 
 def estimate_env() -> dict | None:

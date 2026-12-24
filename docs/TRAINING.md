@@ -32,7 +32,7 @@ the next in line; [CHOICES.md](CHOICES.md) shows the choice for machines from 8 
 keeps the recipe the same on every machine, not the final weights bit for bit. `--micro-batch` must divide the update; to change the
 update itself, use `--rows-per-update` or `--grad-accum`.
 
-**One exception.** When memory is short, the plan may store frozen weights in 4 bits: the attention layers of a mixture-of-experts
+**One exception.** When nothing else fits, the plan may store frozen weights in 4 bits: the attention layers of a mixture-of-experts
 model, or all layers of a dense one. The adapters then learn on slightly different weights. The plan says when it does this, and
 `--fix attn_4bit=false` (dense: `--fix base=bf16`) forbids it. Rank, scaling and targets never depend on the machine.
 

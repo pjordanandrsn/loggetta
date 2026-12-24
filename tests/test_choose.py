@@ -23,7 +23,7 @@ from test_planner import hw  # noqa: E402
 
 TABLE = pathlib.Path(__file__).parent.parent / "docs" / "CHOICES.md"
 OPTIONS = TrainingData("rows.jsonl", format="chat", shuffle=True).to_dict()
-CARDS, HOSTS, ROWS = (8, 10, 12, 16, 24, 32, 48, 80), (32, 64, 128), (512, 2048, 8192)
+CARDS, HOSTS, ROWS = (8, 10, 12, 16, 24, 32, 48, 80), (16, 32, 64, 128), (512, 2048, 8192)
 
 
 REAL_ESTIMATE = experts4bit.estimate
@@ -93,6 +93,15 @@ def pick(topo, card, host, row=2048, link=(4, 16), constraints=Constraints(), re
     return choose(topo, machine(card, host, link), recipe, constraints, data_profile=packed(profile, recipe.seq_len), **k)
 
 
+ON_FILE = {}
+
+
+def filed(topo, card, host, row):
+    """The choice in one cell of the table, made once for all the tests that read it."""
+    key = card, host, row
+    return ON_FILE[key] if key in ON_FILE else ON_FILE.setdefault(key, pick(topo, card, host, row))
+
+
 def cell(p) -> str:
     if p.status == "refused":
         fits = next((s.split()[1] for s in p.refusal["suggestions"] if s.startswith("--seq")), None)
@@ -108,7 +117,7 @@ def table(topo) -> list:
     for card in CARDS:
         same = {}
         for host in HOSTS:
-            same.setdefault(tuple(cell(pick(topo, card, host, row)) for row in ROWS), []).append(str(host))
+            same.setdefault(tuple(cell(filed(topo, card, host, row)) for row in ROWS), []).append(str(host))
         out += [f"| {card} | {', '.join(hosts)} | " + " | ".join(cells) + " |" for cells, hosts in same.items()]
     return out
 
@@ -125,27 +134,57 @@ def test_the_link_changes_the_time_and_not_the_choice(topo, card, host):
     assert (slow.workload, slow.selected and slow.selected.setup) == (fast.workload, fast.selected and fast.selected.setup)
 
 
-def test_a_choice_keeps_every_margin_and_the_recipe(topo):
-    """On every machine: inside both budgets, the same rows in the same updates, and one digest unless attention is in 4 bits."""
-    digests, steps = {}, set()
+@pytest.mark.parametrize("row", ROWS)
+def test_a_choice_keeps_every_margin_and_the_recipe(topo, row):
+    """In every cell of the table: inside both budgets, the same rows in the same updates, and the same recipe digest. Attention in
+    4 bits, the one exception, has a digest of its own."""
+    digests, steps, cells = {}, set(), 0
     for card in CARDS:
         for host in HOSTS:
-            p = pick(topo, card, host)
+            p = filed(topo, card, host, row)
             if p.status == "refused":
                 continue
             s, b, w = p.selected, p.budget, p.workload
             assert s.device_bytes + b["headroom"] <= b["device"] and s.host_bytes + b["host_headroom"] <= b["host"]
             assert b["host_headroom"] >= GiB
-            assert (w.rows_per_update, w.seq_len) == (4, 2048)
+            assert (w.rows_per_update, w.seq_len) == (8192 // row, row)
             steps.add((w.steps, w.total_rows, w.seed, w.learning_rate))
             digests.setdefault(s.setup["attn_4bit"], set()).add(p.provenance["recipe_sha256"])
-    assert len(steps) == 1 and all(len(d) == 1 for d in digests.values()) and digests
+            cells += not s.setup["attn_4bit"]
+    assert len(steps) == 1 and len(digests[False]) == 1 and cells >= 16
+    assert digests.get(True, set()).isdisjoint(digests[False]) and len(digests.get(True, "1")) == 1
 
 
-def test_more_memory_is_never_a_slower_way(topo):
+def order(p):
+    return (*experts4bit.learned_rank(p.selected.setup), *experts4bit.update_rank(p.selected.setup, p.workload))
+
+
+def test_more_memory_is_never_a_worse_way(topo):
     for host in HOSTS:
-        ranks = [experts4bit.update_rank(p.selected.setup, p.workload) for p in (pick(topo, c, host) for c in CARDS) if p.selected]
-        assert ranks == sorted(ranks, reverse=True) and ranks
+        for row in ROWS:
+            ranks = [order(p) for p in (filed(topo, c, host, row) for c in CARDS) if p.selected]
+            assert ranks == sorted(ranks, reverse=True) and ranks
+
+
+def test_4_bit_attention_only_when_nothing_else_fits(topo):
+    """Wherever it is chosen, no other way fits; wherever it would only be faster, one line says how to ask for it."""
+    plain, hinted = Constraints(fixed={"attn_4bit": False}), 0
+    for card in CARDS:
+        for row in ROWS:
+            p = filed(topo, card, 32, row)
+            if p.status == "refused":
+                continue
+            line = [r for r in p.reasons if "--fix attn_4bit=true" in r]
+            if p.selected.setup["attn_4bit"]:
+                assert pick(topo, card, 32, row, constraints=plain).status == "refused" and not line
+                continue
+            asked = pick(topo, card, 32, row, constraints=Constraints(fixed={"attn_4bit": True}))
+            quicker = experts4bit.update_rank(asked.selected.setup, asked.workload)[:3] < order(p)[1:4]
+            assert bool(line) == quicker and len(line) <= 1
+            hinted += quicker
+            if line:
+                assert "slightly different weights" in line[0]
+    assert hinted
 
 
 def test_given_settings_are_kept(topo, layer_major):
@@ -200,8 +239,18 @@ def test_a_dense_model_gets_the_split_that_fits_and_a_refused_one_its_reason():
 
 
 def test_too_little_host_memory_is_refused(topo):
-    p = pick(topo, 12, 16)
-    assert p.status == "refused" and "host" in " ".join(p.refusal["reasons"])
+    """The experts alone are 15 GiB: a 16 GB host cannot keep them, whatever the card or the row length."""
+    for card in (8, 12, 24):
+        for row in ROWS:
+            p = filed(topo, card, 16, row)
+            assert p.status == "refused" and "GiB > budget 13.60 GiB" in " ".join(p.refusal["reasons"])
+            assert not any(s.startswith("--seq") for s in p.refusal["suggestions"])
+            more = float(next(s for s in p.refusal["suggestions"] if "more host memory" in s).split()[0])
+            for extra, enough in ((more + 0.01, True), (more - 0.02, False)):       # that much, margin included, and no less
+                q = pick(topo, card, (13.6 + extra) / 0.85, row)
+                held = [c for c in (q.selected, *q.alternatives) if c and c.setup["expert_residency"] == "host"
+                        and not any(r.startswith("host ") for r in c.rejected)]
+                assert bool(held) == enough
 
 
 def test_choosing_leaves_no_trace(topo, monkeypatch):

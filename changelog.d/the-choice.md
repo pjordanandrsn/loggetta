@@ -6,6 +6,7 @@ the choice, the next in line, and everything it tried. [docs/CHOICES.md](docs/CH
 
 - `--micro-batch`, `--loop` and `--experts` still fix a part of it by hand.
 - If nothing fits, the refusal names the rows that cause it and the row length that would fit. No row is cut on its own.
+- Frozen weights go to 4 bits only when nothing else fits. Where that would be faster, the plan says how to ask for it.
 - A plan made this way leaves at least 1 GiB of host memory free.
 - Layer by layer needs an experts4bit-qlora that can price it; without one it is not offered.
 

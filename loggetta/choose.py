@@ -1,8 +1,10 @@
 """How to run a settled recipe on this machine: a pure function of the recipe, the model and the hardware.
 
 The recipe (:mod:`.recipe`) says which rows form each update. A machine may run an update's rows all at once or a few at a
-time, through the stock loop or layer by layer, with the experts on the card or in host memory, and with attention in 4 bits. :func:`choose` prices every such way with the planner, drops those that break a memory margin, and
-takes the one that evidence ranks fastest. Prices are estimates; nothing here is measured on the machine.
+time, through the stock loop or layer by layer, with the experts on the card or in host memory. :func:`choose` prices every
+such way with the planner, drops those that break a memory margin, and takes the one that evidence ranks fastest. Attention
+in 4 bits changes what is learned, so it is taken only when nothing else fits. Prices are estimates; nothing here is
+measured on the machine.
 """
 from __future__ import annotations
 
@@ -44,7 +46,9 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     def rank(p):
         s, b = p.selected, next(b for b in backends if b.NAME == p.selected.backend)
         own = getattr(b, "update_rank", lambda setup, w: (*s.rank, w.grad_accum))(s.setup, p.workload)
-        return own if constraints.objective == "speed" else (*s.rank, *own)
+        if constraints.objective != "speed":
+            return (*s.rank, *own)
+        return (*getattr(b, "learned_rank", lambda setup: ())(s.setup), *own)
 
     def try_all(r, profile):
         plans = []
@@ -72,7 +76,12 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
         best = fits[0]
         said = [f"an update's {recipe.rows_per_update} row(s): {describe(best.workload)}; {len(fits)} of {len(plans)} ways to run it fit"]
         if len(fits) > 1:
-            said.append(f"next in line: {describe(fits[1].workload)}")
+            other = best.selected.label() != fits[1].selected.label()
+            said.append(f"next in line: {describe(fits[1].workload)}" + (f", {fits[1].selected.label()}" if other else ""))
+        hint = getattr(next(b for b in backends if b.NAME == best.selected.backend), "faster_if", None)
+        if hint and constraints.objective == "speed" and "attn_4bit" not in constraints.fixed:
+            others = [(c.setup, p.workload) for p in fits for c in (p.selected, *p.alternatives) if c.feasible]
+            said += [x for x in [hint((best.selected.setup, best.workload), others)] if x]
         on_card = [c for p in plans for c in p.alternatives if _priced(c) and c.setup.get("expert_residency") == "device"]
         if best.selected.setup.get("expert_residency") == "host" and on_card and "expert_residency" not in constraints.fixed:
             need = min(c.device_bytes for c in on_card)
