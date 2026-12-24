@@ -39,6 +39,7 @@ class Recipe:
     epochs: float | None
     steps: int | None                   # None: the epochs decide
     data: dict
+    seed: int = 0                       # the order of the rows, and the adapters' first values
     encoded_sha256: str | None = None   # every example's ids and loss mask, in source order
     given: tuple = ()                   # settings the user gave
     reasons: tuple = ()
@@ -56,7 +57,7 @@ class Recipe:
             raise ValueError(f"{micro_batch} rows at a time do not divide an update of {self.rows_per_update}")
         return Workload(seq_len=self.seq_len, micro_batch=micro_batch, grad_accum=self.rows_per_update // micro_batch,
                         optimizer=self.optimizer, learning_rate=self.learning_rate, lr_schedule=self.lr_schedule,
-                        warmup_steps=self.warmup_steps, epochs=self.epochs, data=self.data,
+                        warmup_steps=self.warmup_steps, epochs=self.epochs, data=self.data, seed=self.seed,
                         **({} if self.steps is None else {"steps": self.steps}))
 
 
@@ -68,7 +69,7 @@ def splits(rows_per_update: int) -> list:
 def freeze_recipe(profile: dict, *, context: int | None = None, seq_len: int | None = None,
                   rows_per_update: int | None = None, steps: int | None = None, epochs: float | None = None,
                   optimizer: str = "adamw", learning_rate: float = 2e-4, lr_schedule: str = "cosine",
-                  warmup_steps: int | None = None, given: tuple = ()) -> Recipe:
+                  warmup_steps: int | None = None, seed: int = 0, given: tuple = ()) -> Recipe:
     """The recipe for the data of ``profile`` (:func:`loggetta.data.encode_dataset`) on a model that takes ``context`` tokens.
 
     Whatever is None is chosen, with its reason: the shortest row length that cuts no example, updates of
@@ -94,7 +95,7 @@ def freeze_recipe(profile: dict, *, context: int | None = None, seq_len: int | N
         why.append("given by you, not chosen: " + ", ".join(given))
     return Recipe(seq_len=seq_len, rows_per_update=rows_per_update, optimizer=optimizer, learning_rate=learning_rate,
                   lr_schedule=lr_schedule, warmup_steps=warmup_steps, epochs=None if epochs is None else float(epochs),
-                  steps=steps, data=profile["options"], encoded_sha256=profile.get("encoded_sha256"), given=tuple(given),
+                  steps=steps, data=profile["options"], seed=seed, encoded_sha256=profile.get("encoded_sha256"), given=tuple(given),
                   reasons=tuple(why))
 
 

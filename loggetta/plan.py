@@ -47,6 +47,8 @@ class Workload:
     warmup_steps: int | None = None
     #: rows trained in all, when the last update holds fewer than ``rows_per_update``; None = every update is full
     rows: int | None = None
+    #: draws the order of the rows and the adapters' first values; None = given to ``execute`` (plans made before recipes)
+    seed: int | None = None
 
     def __post_init__(self):
         for name in ("seq_len", "micro_batch", "grad_accum", "steps"):
@@ -77,6 +79,8 @@ class Workload:
                                               or not isinstance(self.warmup_steps, int) or self.warmup_steps < 0):
             raise ValueError("warmup_steps must be a non-negative integer")
 
+        if self.seed is not None and (isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0):
+            raise ValueError("seed must be a non-negative integer")
         if self.rows is not None and not (self.steps - 1) * self.rows_per_update < self.rows <= self.steps * self.rows_per_update:
             raise ValueError(f"{self.rows} rows are not {self.steps} updates of {self.rows_per_update} rows, the last one "
                              "possibly smaller")
@@ -203,8 +207,9 @@ class ExecutionPlan:
             del out["workload"]["lr_schedule"]
         if out["workload"]["warmup_steps"] is None:
             del out["workload"]["warmup_steps"]
-        if out["workload"]["rows"] is None:
-            del out["workload"]["rows"]
+        for key in ("rows", "seed"):
+            if out["workload"][key] is None:
+                del out["workload"][key]
         if out["data_profile"] is None:
             del out["data_profile"]
         if out["band"] is None:

@@ -43,14 +43,14 @@ before sharing them.
 ```bash
 loggetta plan Qwen/Qwen3-30B-A3B \
   --dataset ./data/train.jsonl --format text \
-  --seq 512 --micro-batch 1 --steps 20 --out plan.json
+  --seq 512 --micro-batch 1 --steps 20 --seed 42 --out plan.json
 
-loggetta execute plan.json --seed 42 \
+loggetta execute plan.json \
   --out runs/my-training --adapter-out adapters/my-adapter
 ```
 
-Data settings and learning rate are part of the plan. `execute` does not silently replace them. Make a new plan
-to change the dataset or token dimensions.
+Data settings, learning rate and seed are part of the plan, and `execute` refuses another seed: it would train on the rows
+in another order. Make a new plan to change any of them.
 
 **Your dataset is read before the plan is made.** Every row is validated and tokenized first, before the model's
 config is even fetched. The plan carries the result as a data profile:
@@ -212,7 +212,7 @@ most tightly, with up to 64 rows open; this is deterministic.
 - The rest of a row is EOS padding, never trained.
 - An example longer than `--seq` is truncated. The plan states how many tokens, and how many trained ones, that
   drops.
-- The *rows* are shuffled by the execution `--seed` (`--no-shuffle-data` keeps their order), so the packing is fixed by
+- The *rows* are shuffled by the plan's `--seed` (`--no-shuffle-data` keeps their order), so the packing is fixed by
   the data and `--seq` alone.
 - The plan counts the data in packed rows: `--epochs` and the "reads it once" suggestion are in rows.
 
@@ -242,8 +242,7 @@ steps * gradient_accumulation * micro_batch * sequence_length
 
 input tokens, less the rows a smaller last update leaves out. This counts input positions, not the number of shifted loss targets. Under concatenated packing a final
 example may be cut at the token budget, and the report records its unused tail. Under isolated packing rows hold whole
-examples, so nothing is cut at the budget. User data is read in an order drawn with the execution
-`--seed`; `--no-shuffle-data` reads it as it is.
+examples, so nothing is cut at the budget. User data is read in an order drawn with `--seed`; `--no-shuffle-data` reads it as it is.
 
 `--epochs N` (instead of `--steps`) reads the dataset N times. The plan records the derived steps:
 

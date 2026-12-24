@@ -149,18 +149,21 @@ def available_before_load(plan: ExecutionPlan, log=print) -> dict | None:
     return {"available_at_execute_bytes": avail.value, "available_at_execute_source": avail.note or avail.source}
 
 
-def execute(plan: ExecutionPlan, *, out_dir: str | None = None, seed: int = 0, log=print,
+def execute(plan: ExecutionPlan, *, out_dir: str | None = None, seed: int | None = None, log=print,
             prov: dict | None = None, hardware=None, adapter_dir: str | None = None, inputs: dict | None = None) -> dict:
     """Run ``plan`` through its backend and return the receipt (written to ``out_dir`` when given).
 
     Raises ``PlanNotExecutable``, before anything is loaded, for a refused plan (with the refusal's reasons), a
     workload kind its backend only plans, or a plan made for another device (:func:`check_here`; ``hardware``
-    replaces probing this machine). ``inputs`` are the executor's run inputs beyond the plan (a serve run's arena,
+    replaces probing this machine), or a ``seed`` other than the plan's own. ``inputs`` are the executor's run inputs beyond the plan (a serve run's arena,
     calibration file and request shape). ``prov`` is :func:`measure.provenance` taken at process start (the CLI does);
     without it, provenance is taken here and is only as good as the claim that nothing changed on disk since the code
     was imported."""
     if plan.status != "feasible":
         raise PlanNotExecutable("refused plan: " + "; ".join(plan.refusal.get("reasons", ())))
+    if seed is not None and plan.workload.seed not in (None, seed):
+        raise PlanNotExecutable(f"this plan's rows are in the order of seed {plan.workload.seed}: for seed {seed}, make a new plan with it")
+    seed = plan.workload.seed if plan.workload.seed is not None else seed or 0
     backend = _backend(plan.selected.backend)
     run = _executor(backend, plan.workload.kind)
     check_here(plan, hardware)

@@ -2,6 +2,8 @@
 import json
 from dataclasses import replace
 
+import pytest
+
 import loggetta
 from loggetta.cli import main
 from loggetta.execution import execute
@@ -90,6 +92,22 @@ def test_cli_execute_forwards_output_without_replanning(monkeypatch, tmp_path):
     assert main(["execute", str(saved), "--out", str(tmp_path), "--adapter-out", str(tmp_path / "adapter"),
                  "--seed", "17"]) == 0
     assert seen["adapter_dir"] == str(tmp_path / "adapter") and seen["seed"] == 17
+
+
+def test_a_plan_keeps_its_seed_and_refuses_another(monkeypatch, tmp_path):
+    from loggetta.execution import PlanNotExecutable
+    seen = {}
+    def run(plan, *, seed, log, adapter_dir, run_id):
+        seen["seed"] = seed
+        return {"status": "OK", "measured": {}, "correctness": {}, "engaged": {}, "data": {}}
+    monkeypatch.setattr(experts4bit, "executor", lambda kind: run)
+    old = a_plan()
+    planned = replace(old, workload=replace(old.workload, seed=3))
+    for plan, given, used in ((old, None, 0), (old, 17, 17), (planned, None, 3), (planned, 3, 3)):
+        assert execute(plan, hardware=hw(), seed=given, prov={"sources": {}})["provenance"]["seed"] == used == seen["seed"]
+    with pytest.raises(PlanNotExecutable, match="order of seed 3: for seed 0"):
+        execute(planned, hardware=hw(), seed=0, prov={"sources": {}})
+    assert "seed" not in old.to_dict()["workload"] and ExecutionPlan.from_dict(planned.to_dict()).workload.seed == 3
 
 
 def test_cli_profiles_the_dataset_before_planning_and_saves_the_profile(monkeypatch, tmp_path):

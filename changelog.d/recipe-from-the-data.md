@@ -12,4 +12,7 @@ rows long enough that no example is cut, updates of 8,192 tokens, one pass over 
 `--epochs` now trains the rows left over at the end, in a smaller last update; they used to be dropped. An example longer than the model
 takes stops the command before the load, with the rows that cause it and what each shorter `--seq` would leave out.
 
+The seed is now part of the plan, and `execute` refuses another one, since it would train on the rows in another order. Give `--seed` to
+`plan`, not to `execute`.
+
 Saved plans run as they were, and the demonstration without `--dataset` is unchanged.

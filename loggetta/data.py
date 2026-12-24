@@ -754,7 +754,7 @@ def _pack_isolated(enc: EncodedData, n_blocks: int, seq_len: int, spec: Training
     folder = tempfile.TemporaryDirectory(prefix="training-tokens-", dir=cache_dir)
     paths = {k: Path(folder.name) / f"{k}.bin" for k in ("tokens", "mask", "positions")}
     written = passes = trained = used_examples = 0
-    digest, mask_digest = hashlib.sha256(), hashlib.sha256()
+    digest, mask_digest, position_digest = hashlib.sha256(), hashlib.sha256(), hashlib.sha256()
     try:
         with paths["tokens"].open("wb") as ft, paths["mask"].open("wb") as fm, paths["positions"].open("wb") as fp:
             while written < n_blocks:
@@ -781,7 +781,9 @@ def _pack_isolated(enc: EncodedData, n_blocks: int, seq_len: int, spec: Training
                     row_ids, row_mask = np.concatenate(ids), np.concatenate(mask)
                     ft.write(row_ids.tobytes())
                     fm.write(row_mask.tobytes())
-                    fp.write(np.concatenate(pos).tobytes())
+                    row_pos = np.concatenate(pos)
+                    fp.write(row_pos.tobytes())
+                    position_digest.update(row_pos.tobytes())
                     digest.update(row_ids.tobytes())
                     mask_digest.update(row_mask.tobytes())
                     trained += int(row_mask.sum())
@@ -796,6 +798,7 @@ def _pack_isolated(enc: EncodedData, n_blocks: int, seq_len: int, spec: Training
                 "token_stream_sha256": digest.hexdigest(), "token_encoding": "little-endian int64",
                 "token_cache_bytes": n_blocks * seq_len * 13, "loss": LOSS_TEXT[enc.loss],
                 "packing": PACKING_TEXT["isolated"], "loss_tokens": trained, "loss_mask_sha256": mask_digest.hexdigest(),
+                "position_sha256": position_digest.hexdigest(),
                 "tokenizer": {"name": getattr(tokenizer, "name_or_path", None),
                               "class": type(tokenizer).__name__, "eos_token_id": tokenizer.eos_token_id},
                 "encoded_sha256": enc.profile["encoded_sha256"], "verified_against_plan": verified}

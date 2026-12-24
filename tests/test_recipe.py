@@ -5,7 +5,8 @@ import json
 
 import pytest
 
-from loggetta.data import TrainingData, encode_dataset
+from loggetta.data import TrainingData, encode_dataset, prepare_data
+from loggetta.planner import resolve_data
 from loggetta.recipe import UPDATE_TOKENS, RecipeRefused, freeze_recipe, splits, too_long
 from test_training_data import chat, fast_tokenizer
 
@@ -53,9 +54,31 @@ def test_the_digest_holds_what_is_learned_and_not_who_chose_it():
     base = freeze_recipe(profile())
     assert base.digest() == freeze_recipe(profile(), seq_len=1024, given=("--seq 1024",)).digest()
     changed = [freeze_recipe(profile(), **k) for k in (dict(seq_len=512), dict(rows_per_update=4), dict(epochs=2.0), dict(steps=9),
-                                                       dict(learning_rate=1e-4), dict(warmup_steps=3), dict(optimizer="adamw_8bit"))]
+                                                       dict(learning_rate=1e-4), dict(warmup_steps=3), dict(optimizer="adamw_8bit"),
+                                                       dict(seed=1))]
     changed.append(freeze_recipe(profile(encoded_sha256="bb")))
     assert len({base.digest(), *(r.digest() for r in changed)}) == 1 + len(changed)
+
+
+def test_another_seed_is_another_recipe_and_another_split_is_not(tmp_path):
+    """The rows an update learns from, in order: moved by the seed, never by the machine's split."""
+    data = tmp_path / "rows.jsonl"
+    data.write_text("".join(json.dumps(chat(("user", "hello " * (i % 5 + 1)), ("assistant", "ok " * (i % 7 + 1)))) + "\n" for i in range(40)))
+    spec = TrainingData(str(data), format="chat", shuffle=True)
+    with encode_dataset(fast_tokenizer(), spec, seq_len=32) as enc:
+        found = enc.profile
+
+    def updates(seed, split):
+        r = freeze_recipe(found, seq_len=32, rows_per_update=4, seed=seed)
+        w = resolve_data(r.workload(split), found)[0]
+        with prepare_data(fast_tokenizer(), w.total_rows, 32, spec, seed=w.seed) as d:
+            streams = tuple(d.info[k] for k in ("token_stream_sha256", "loss_mask_sha256", "position_sha256"))
+            return r.digest(), streams, [d.blocks[list(w.update_rows(i))].tolist() for i in range(w.steps)]
+
+    one = updates(0, 1)
+    assert len(one[2]) > 2 and one == updates(0, 4) == updates(0, 2)
+    other = updates(1, 1)
+    assert other[0] != one[0] and other[1] != one[1] and other[2][0] != one[2][0]
 
 
 def test_an_example_past_the_model_is_refused_with_the_rows_that_cause_it(tmp_path):

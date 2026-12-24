@@ -41,6 +41,7 @@ def _common(p):
     p.add_argument("--output-field", default="output")
     p.add_argument("--shuffle-data", action=argparse.BooleanOptionalAction, default=None,
                    help="train on the rows in an order drawn with --seed (default with --dataset)")
+    p.add_argument("--seed", type=int, help="draws the order of the rows and the adapters' first values (default 0)")
     p.add_argument("--repeat-data", action="store_true", help="explicitly allow repeating a short dataset")
     p.add_argument("--packing", choices=("auto", "concat", "isolated"), default="auto",
                    help="auto = isolated for chat and alpaca (each example attends only to itself), concat for text")
@@ -96,8 +97,8 @@ def _recipe(a, data: dict):
             shape["rows_per_update"] = split * (accum or 1)
         elif accum is not None and split * accum != a.rows_per_update:
             raise ValueError(f"--micro-batch {split} x --grad-accum {accum} is not --rows-per-update {a.rows_per_update}")
-    settings = {k: getattr(a, k) for k in ("steps", "epochs", "optimizer", "learning_rate", "lr_schedule", "warmup_steps")
-                if getattr(a, k) is not None}
+    settings = {k: getattr(a, k) for k in ("steps", "epochs", "optimizer", "learning_rate", "lr_schedule", "warmup_steps",
+                                           "seed") if getattr(a, k) is not None}
     given = tuple(f"--{k.replace('_', '-')} {getattr(a, k)}" for k in
                   ("seq", "rows_per_update", "micro_batch", "grad_accum", *settings) if getattr(a, k) is not None)
     spec = data_mod.TrainingData.from_dict(data)
@@ -143,7 +144,7 @@ def _plan(a):
                      concurrency=a.concurrency or (1 if a.workload == "serve" else None),
                      learning_rate=2e-4 if a.learning_rate is None else a.learning_rate,
                      lr_schedule=(a.lr_schedule or "cosine") if a.workload == "train" else "constant",
-                     warmup_steps=a.warmup_steps if a.workload == "train" else None)
+                     warmup_steps=a.warmup_steps if a.workload == "train" else None, seed=a.seed)
     else:                                    # every row validated and tokenized before the model is looked at
         w, profile, recipe = _recipe(a, data)
     topo = describe_model(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
@@ -196,7 +197,7 @@ def main(argv=None) -> int:
     pe = sub.add_parser("execute", help="run a saved feasible plan (plan --out) through its backend; write a receipt")
     pe.add_argument("plan", help="a plan written by plan --out")
     pe.add_argument("--out", default="receipts", help="receipt directory")
-    pe.add_argument("--seed", type=int, default=0)
+    pe.add_argument("--seed", type=int, help="only for a plan that carries none (default 0)")
     pe.add_argument("--adapter-out", help="fresh adapter directory (default: OUT/RUN_ID/adapter)")
     pe.add_argument("--allow-development-executor", action="store_true",
                     help="explicitly permit an executor still awaiting its registered GPU proof")
@@ -207,7 +208,6 @@ def main(argv=None) -> int:
     pt = sub.add_parser("train", help="plan, then execute a feasible plan through its backend and write a receipt")
     _common(pt)
     pt.add_argument("--out", default="receipts", help="receipt directory")
-    pt.add_argument("--seed", type=int, default=0)
     pt.add_argument("--adapter-out", help="fresh adapter directory (default: OUT/RUN_ID/adapter)")
     a = ap.parse_args(argv)
 
