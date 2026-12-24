@@ -1,0 +1,83 @@
+"""The recipe is settled by the data, before any hardware: which rows, which rows form an update, at which rates. The machine
+decides only how an update's rows are run, and no split of them changes the gradient."""
+import inspect
+import json
+
+import pytest
+
+from loggetta.data import TrainingData, encode_dataset
+from loggetta.recipe import UPDATE_TOKENS, RecipeRefused, freeze_recipe, splits, too_long
+from test_training_data import chat, fast_tokenizer
+
+
+def profile(most=900, tokens=100_000, **more):
+    return {"rows": 200, "tokens": tokens, "loss_tokens": 40_000, "packing_mode": "isolated", "options": {"source": "x"},
+            "lengths": {"max": most}, "encoded_sha256": "aa", **more}
+
+
+def test_a_recipe_cannot_see_the_machine():
+    named = set(inspect.signature(freeze_recipe).parameters)
+    assert not named & {"hardware", "gpu", "vram", "ram", "budget", "topology", "constraints", "micro_batch"}
+
+
+@pytest.mark.parametrize("longest,row,rows", [
+    (3, 512, 16), (512, 512, 16), (513, 1024, 8), (1025, 2048, 4), (2049, 4096, 2), (4097, 8192, 1), (8193, 9216, 1), (20_000, 20_480, 1)])
+def test_rows_are_the_shortest_length_that_cuts_nothing(longest, row, rows):
+    r = freeze_recipe(profile(longest), context=40_960)
+    assert (r.seq_len, r.rows_per_update) == (row, rows) and r.epochs == 1.0 and r.steps is None
+    assert f"the longest example has {longest:,}, so none is cut" in r.reasons[0]
+
+
+def test_a_row_is_never_longer_than_the_model_takes():
+    assert freeze_recipe(profile(600), context=700).seq_len == 700
+    assert freeze_recipe(profile(packing_mode="concat"), context=1024).seq_len == 1024
+    assert freeze_recipe(profile(packing_mode="concat", tokens=300)).seq_len == 300            # less text than one row
+
+
+def test_given_settings_win_and_are_named():
+    r = freeze_recipe(profile(), seq_len=256, rows_per_update=6, steps=7, learning_rate=1e-3, given=("--seq 256", "--steps 7"))
+    assert (r.seq_len, r.rows_per_update, r.steps, r.epochs, r.learning_rate) == (256, 6, 7, None, 1e-3)
+    assert r.reasons == ("given by you, not chosen: --seq 256, --steps 7",)
+
+
+def test_a_split_changes_neither_the_rows_nor_the_updates():
+    r = freeze_recipe(profile(), context=4096)
+    assert splits(r.rows_per_update) == [8, 4, 2, 1] and splits(6) == [6, 3, 2, 1] and UPDATE_TOKENS == 8 * r.seq_len
+    a, b = r.workload(1), r.workload(4)
+    assert [list(a.update_rows(i)) for i in range(3)] == [list(b.update_rows(i)) for i in range(3)]
+    with pytest.raises(ValueError, match="do not divide"):
+        r.workload(3)
+
+
+def test_the_digest_holds_what_is_learned_and_not_who_chose_it():
+    base = freeze_recipe(profile())
+    assert base.digest() == freeze_recipe(profile(), seq_len=1024, given=("--seq 1024",)).digest()
+    changed = [freeze_recipe(profile(), **k) for k in (dict(seq_len=512), dict(rows_per_update=4), dict(epochs=2.0), dict(steps=9),
+                                                       dict(learning_rate=1e-4), dict(warmup_steps=3), dict(optimizer="adamw_8bit"))]
+    changed.append(freeze_recipe(profile(encoded_sha256="bb")))
+    assert len({base.digest(), *(r.digest() for r in changed)}) == 1 + len(changed)
+
+
+def test_an_example_past_the_model_is_refused_with_the_rows_that_cause_it(tmp_path):
+    rows = [chat(("user", "hello"), ("assistant", "ok " * n)) for n in (3, 40, 5, 90, 4)]
+    data = tmp_path / "rows.jsonl"
+    data.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with encode_dataset(fast_tokenizer(), TrainingData(str(data), format="chat"), context=64) as enc:
+        lens = [int(n) for n in enc.lengths]
+        assert enc.profile["longest"][0] == [3, max(lens)]
+        cut = next(c for c in enc.profile["cuts"] if c["seq_len"] == 64)
+        assert cut == {"seq_len": 64, "examples": 1, "tokens": max(lens) - 64, "loss_tokens": int(enc.mask(3)[64:].sum())}
+        with pytest.raises(RecipeRefused) as e:
+            freeze_recipe(enc.profile, context=64)
+        first, choice, last = str(e.value).splitlines()
+        assert first.startswith(f"1 of 5 examples are longer than 64 tokens: row 3 ({max(lens)} tokens); this model takes 64")
+        assert choice.startswith("--seq 64 cuts 1 example(s) and leaves out ") and "take those rows out" in last
+        assert freeze_recipe(enc.profile, context=64, seq_len=64).seq_len == 64            # typed: the user's decision
+
+
+def test_a_refusal_names_a_few_rows_and_counts_the_others():
+    p = profile(5000, longest=[[7, 5000], [2, 4999]], cuts=[{"seq_len": 2048, "examples": 12, "tokens": 9, "loss_tokens": 400}])
+    text = too_long(p, 2048, "this card holds rows of 2,048 at most", [2048])
+    assert text.splitlines()[0] == ("12 of 200 examples are longer than 2,048 tokens: row 7 (5,000 tokens), row 2 (4,999 tokens) and 10 "
+                                    "more; this card holds rows of 2,048 at most")
+    assert "--seq 2048 cuts 12 example(s) and leaves out 400 of 40,000 trained tokens (1.0%)" in text

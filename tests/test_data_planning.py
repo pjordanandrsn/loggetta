@@ -26,8 +26,10 @@ def test_without_a_profile_nothing_changes():
 def test_epochs_become_steps():
     w, reasons, _, refusal = resolve_data(Workload(seq_len=512, micro_batch=2, grad_accum=4, data=DATA, epochs=2),
                                           profile(tokens=100_000))
-    assert w.steps == 2 * 100_000 // 4096 == 48 and refusal is None
-    assert reasons[0].startswith("steps 48: 2 epoch(s) of 100,000 tokens at 4,096 tokens per optimizer step")
+    assert w.total_rows == 2 * 100_000 // 512 == 390 and refusal is None         # every whole row of both passes trains:
+    assert w.steps == 49 and len(w.update_rows(47)) == 8 and len(w.update_rows(48)) == 390 - 48 * 8 == 6
+    assert reasons[0].startswith("steps 49: 2 epoch(s) of 100,000 tokens at 4,096 tokens per optimizer step")
+    assert reasons[0].endswith("the last one has the 6 row(s) left over")
     w, *_ = resolve_data(Workload(seq_len=4096, data=DATA, epochs=0.01), profile(tokens=100_000))
     assert w.steps == 1                                                          # never zero
 
@@ -43,10 +45,13 @@ def test_a_plan_that_reads_past_the_data_is_refused_with_what_would_fit():
 
 
 def test_data_smaller_than_one_step_says_so():
-    _, _, _, (why, suggestions) = resolve_data(Workload(seq_len=4096, grad_accum=8, data=DATA, epochs=1),
+    _, _, _, (why, suggestions) = resolve_data(Workload(seq_len=4096, grad_accum=8, data=DATA, steps=1),
                                                profile(tokens=10_000))
     assert "less than one optimizer step reads (32,768" in why[0]
     assert suggestions[0] == "a shorter seq, micro-batch or grad-accum"
+    w, _, _, refusal = resolve_data(Workload(seq_len=4096, grad_accum=8, data=DATA, epochs=1), profile(tokens=10_000))
+    assert refusal is None and w.steps == 1 and w.total_rows == 2                # one pass: a smaller update, not a refusal
+    assert resolve_data(Workload(seq_len=4096, grad_accum=8, data=DATA, epochs=1), profile(tokens=3_000))[3] is not None
 
 
 def test_examples_longer_than_seq_are_counted_exactly_on_bin_edges():

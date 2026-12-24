@@ -23,8 +23,9 @@ def stub_planner(monkeypatch):
         seen["checkpoint_asked"] = (model, revision)
         return {"bytes": 7, "files": 1, "source": "stub"}
     monkeypatch.setattr(loggetta.model, "checkpoint_size", checkpoint_size)
-    def plan(topology, hardware, workload, constraints, *, observations, data_profile=None, checkpoint=None):
-        seen.update(workload=workload, data_profile=data_profile, checkpoint=checkpoint)
+    monkeypatch.setattr(loggetta.model, "context_length", lambda *a, **k: 4096)
+    def plan(topology, hardware, workload, constraints, *, observations, data_profile=None, checkpoint=None, recipe=None):
+        seen.update(workload=workload, data_profile=data_profile, checkpoint=checkpoint, recipe=recipe)
         return replace(a_plan(), workload=workload, constraints=constraints, data_profile=data_profile)
     monkeypatch.setattr(loggetta, "plan", plan)
     return seen

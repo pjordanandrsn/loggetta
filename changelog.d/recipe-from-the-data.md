@@ -1,0 +1,15 @@
+### Training needs a model and a dataset, nothing else
+
+`loggetta train MODEL --dataset rows.jsonl` now settles the rest from the data, before it looks at the hardware, and the plan says why:
+rows long enough that no example is cut, updates of 8,192 tokens, one pass over every row. A setting you give always wins.
+
+**What changes for a command that left these out, with `--dataset`:**
+- the row length was 512, which could cut examples;
+- the steps were 20; now it is one full pass;
+- the rows were read in file order; now they are shuffled with `--seed` (`--no-shuffle-data` keeps the order);
+- an update was one row; now it is 8,192 tokens' worth. `--micro-batch` and `--grad-accum` still set it as before.
+
+`--epochs` now trains the rows left over at the end, in a smaller last update; they used to be dropped. An example longer than the model
+takes stops the command before the load, with the rows that cause it and what each shorter `--seq` would leave out.
+
+Saved plans run as they were, and the demonstration without `--dataset` is unchanged.

@@ -68,3 +68,29 @@ def test_command_to_saved_and_reloaded_adapter(base, monkeypatch, capsys, expert
             if "lora_B" in name:
                 p.zero_()
         assert not torch.equal(first(ids).logits, tuned)                     # the adapter is what changed the model
+
+
+def test_a_dataset_is_the_only_setting_needed(base, monkeypatch, capsys):
+    """No row length, update, steps or rate given: the data settles them, every row trains once, and the plan says why."""
+    from loggetta import cli, hardware
+    from loggetta.backends import experts4bit_train
+
+    monkeypatch.setattr(hardware, "probe", lambda **kw: hw())
+    monkeypatch.setattr(experts4bit_train, "run", functools.partial(experts4bit_train.run, device="cpu"))
+    (base / "card.json").write_text(json.dumps(hw().to_dict(), default=str))
+    long = {"instruction": "count", "output": "one two three four " * 30}                # near the model's 256 tokens
+    (base / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in [long] * 33 + ROWS))
+    machine = ["--hardware", str(base / "card.json"), "--fix", "expert_kernel=reference", "--fix", "pin=false"]
+    command = [str(base / "base"), "--dataset", str(base / "rows.jsonl"), *machine]
+    assert cli.main(["plan", *command, "--out", str(base / "plan.json")]) == 0
+    plan = json.loads((base / "plan.json").read_text())
+    w = plan["workload"]
+    assert (w["seq_len"], w["grad_accum"] * w["micro_batch"], w["epochs"], w["steps"]) == (256, 32, 1.0, 2)
+    assert 32 < w["rows"] < 64 and w["data"]["shuffle"]                                  # the second update is smaller
+    assert plan["reasons"][0].startswith("recipe, from the data alone: rows of 256 tokens")
+    capsys.readouterr()
+    assert cli.main(["train", *command, "--out", str(base / "runs"), "--adapter-out", str(base / "adapter")]) == 0
+    receipt = json.loads(next((base / "runs").glob("*.json")).read_text())
+    assert receipt["status"] == "OK" and len(receipt["correctness"]["losses"]) == 2
+    assert receipt["data"]["blocks"] == w["rows"] and receipt["data"]["passes"] == 1
+    assert receipt["data"]["examples_used"] == 37                                        # every example, once
