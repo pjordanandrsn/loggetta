@@ -36,7 +36,8 @@ earlier experts4bit-qlora release [loaded it and trained four steps](https://git
 with the process held to 24 GiB, and was killed at 23 GiB. That test has not been repeated with the current release. While loading, a process
 can show far more than this, because the checkpoint is mapped from disk; the system takes those pages back when it needs them. A choice
 leaves at least 1 GiB of host memory free (5% if that is more), because the estimate was too low there in 3 of 21 held-out checks, by up to
-808 MiB: a margin that rests on three misses.
+808 MiB: a margin that rests on three misses. With the experts on the card the host needs far less, so a 16 GB host is allowed there; that is
+an estimate too, and no such machine has run it.
 
 A slow or a fast link between host and card changes the time and not the choice. Experts are either all on the card or all in host memory, so
 a 16 GB card runs the 12 GB plan with more room.
