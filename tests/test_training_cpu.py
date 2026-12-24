@@ -88,7 +88,7 @@ def test_a_dataset_is_the_only_setting_needed(base, monkeypatch, capsys):
     assert (w["seq_len"], w["grad_accum"] * w["micro_batch"], w["epochs"], w["steps"]) == (256, 32, 1.0, 2)
     assert 32 < w["rows"] < 64 and w["data"]["shuffle"]                                  # the second update is smaller
     assert plan["reasons"][0].startswith("recipe, from the data alone: rows of 256 tokens")
-    capsys.readouterr()
+    assert capsys.readouterr().out.startswith("WARNING   Too few updates: this run makes 2 optimizer update(s)")
     assert cli.main(["train", *command, "--out", str(base / "runs"), "--adapter-out", str(base / "adapter")]) == 0
     receipt = json.loads(next((base / "runs").glob("*.json")).read_text())
     assert receipt["status"] == "OK" and len(receipt["correctness"]["losses"]) == 2

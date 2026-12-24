@@ -296,6 +296,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     from transformers import AutoTokenizer
 
     from ..measure import proc_status
+    from ..recipe import GRAD_CLIP, WEIGHT_DECAY
 
     if prepared_data is None:
         # Legacy direct benchmark arms retain the original demo data path. User execution always supplies
@@ -317,9 +318,9 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     if w.optimizer == "adamw_8bit":
         import bitsandbytes as bnb
 
-        opt = bnb.optim.AdamW8bit(trainable, lr=w.learning_rate)
+        opt = bnb.optim.AdamW8bit(trainable, lr=w.learning_rate, weight_decay=WEIGHT_DECAY)
     else:
-        opt = torch.optim.AdamW(trainable, lr=w.learning_rate)
+        opt = torch.optim.AdamW(trainable, lr=w.learning_rate, weight_decay=WEIGHT_DECAY)
     from ..schedule import describe as describe_lr, learning_rates
 
     lrs = learning_rates(w)
@@ -346,7 +347,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
         if acc is None:                                      # nothing in this step trains: no update
             skipped += 1
             continue
-        torch.nn.utils.clip_grad_norm_(trainable, 1.0, error_if_nonfinite=True)
+        torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP, error_if_nonfinite=True)
         for group in opt.param_groups:
             group["lr"] = lrs[step]
         opt.step()

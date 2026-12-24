@@ -240,7 +240,11 @@ class ExecutionPlan:
         shape = (f"{w.context_len} tokens per sequence x {w.concurrency} sequences" if w.kind == "serve" else
                  f"seq {w.seq_len} x micro-batch {w.micro_batch} (= {w.tokens_per_microbatch} tokens/forward), "
                  f"grad-accum {w.grad_accum}, {w.steps} steps")
-        out = [f"Model     {m.get('model')}  ({m.get('model_type')}; {m.get('summary', '')})",
+        from .recipe import FEW_UPDATES_TEXT
+
+        first = [x for x in self.warnings if x.startswith(FEW_UPDATES_TEXT)]      # before everything else, not at the end
+        out = [f"WARNING   {x}" for x in first] + [""] * bool(first)
+        out += [f"Model     {m.get('model')}  ({m.get('model_type')}; {m.get('summary', '')})",
                f"Workload  {w.kind}: {shape}",
                f"Budget    device {gb(self.budget['device'])} [{self.budget['device_source']}]   "
                f"host {gb(self.budget['host'])} [{self.budget['host_source']}]   "
@@ -288,8 +292,9 @@ class ExecutionPlan:
             if c.unmodelled:
                 out += ["", "Not modelled (each can make the real peak higher)"] + [f"  - {u}" for u in c.unmodelled]
         out += ["", "Why"] + [f"  - {r}" for r in self.reasons]
-        if self.warnings:
-            out += ["", "Warnings"] + [f"  - {x}" for x in self.warnings]
+        rest = [x for x in self.warnings if x not in first]
+        if rest:
+            out += ["", "Warnings"] + [f"  - {x}" for x in rest]
         if self.performance:
             out += ["", f"Performance  {self.performance.get('statement')}"]
         if self.selected is not None and "s_per_step_lower_bound" in self.selected.bounds:

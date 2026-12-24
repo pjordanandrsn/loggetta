@@ -7,7 +7,7 @@ import pytest
 
 from loggetta.data import TrainingData, encode_dataset, prepare_data
 from loggetta.planner import resolve_data
-from loggetta.recipe import UPDATE_TOKENS, RecipeRefused, freeze_recipe, splits, too_long
+from loggetta.recipe import FEW_UPDATES, FEW_UPDATES_TEXT, UPDATE_TOKENS, RecipeRefused, few_updates, freeze_recipe, splits, too_long
 from test_training_data import chat, fast_tokenizer
 
 
@@ -46,7 +46,7 @@ def test_a_split_changes_neither_the_rows_nor_the_updates():
     assert splits(r.rows_per_update) == [8, 4, 2, 1] and splits(6) == [6, 3, 2, 1] and UPDATE_TOKENS == 8 * r.seq_len
     a, b = r.workload(1), r.workload(4)
     assert [list(a.update_rows(i)) for i in range(3)] == [list(b.update_rows(i)) for i in range(3)]
-    with pytest.raises(ValueError, match="do not divide"):
+    with pytest.raises(ValueError, match="3 rows at a time do not divide an update of 8 rows; these do: 1, 2, 4, 8"):
         r.workload(3)
 
 
@@ -58,6 +58,33 @@ def test_the_digest_holds_what_is_learned_and_not_who_chose_it():
                                                        dict(seed=1))]
     changed.append(freeze_recipe(profile(encoded_sha256="bb")))
     assert len({base.digest(), *(r.digest() for r in changed)}) == 1 + len(changed)
+
+
+def test_every_setup_field_either_is_in_the_digest_or_only_computes():
+    """A new field of the runtime's setup must be placed by hand; until then the digest counts it."""
+    from loggetta.backends import dense, experts4bit
+    recipe = pytest.importorskip("experts4bit_qlora.recipe")
+
+    learned = {"quant_type", "blocksize", "r", "alpha", "adapter_dtype", "attention_adapter_dtype", "train_experts", "train_attention",
+               "attn_4bit"}
+    assert set(recipe.QLoRASetup.__dataclass_fields__) == learned | set(experts4bit.COMPUTED)
+    assert set(dense.COMPUTED) == {"placement", "attn_impl", "loss_chunk"}
+
+
+def test_a_short_run_says_so_and_names_the_epochs_that_do():
+    """50 updates or an honest warning: the offered number of passes is the smallest that is enough."""
+    def run(rows, **k):
+        r = freeze_recipe(profile(), rows_per_update=4, **k)
+        packed = {"seq_len": r.seq_len, "rows": rows, "efficiency": 1.0, "truncated_examples": 0}
+        w = resolve_data(r.workload(), {**profile(), "packed": packed})[0]
+        return w.steps, few_updates(w, rows, 1)
+
+    steps, text = run(15)
+    assert steps == 4 and text.startswith(FEW_UPDATES_TEXT + ": this run makes 4 optimizer update(s)")
+    assert "--epochs 14 makes it 53" in text and "read 14 times" in text
+    assert run(15, epochs=14) == (53, None) and run(15, epochs=13)[0] == 49 and run(15, epochs=13)[1]
+    assert run(197) == (FEW_UPDATES, None) and run(196)[0] == 49 and run(196)[1]
+    assert run(15, steps=3)[1] is None                                       # typed steps are the user's
 
 
 def test_another_seed_is_another_recipe_and_another_split_is_not(tmp_path):

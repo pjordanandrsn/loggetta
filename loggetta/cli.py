@@ -55,9 +55,10 @@ def _common(p):
     p.add_argument("--seq", type=int, help="tokens in a row (default: the shortest usual length that cuts no example of "
                                            "--dataset; 512 for the demonstration)")
     p.add_argument("--rows-per-update", type=int, help="rows behind one optimizer update (default: 8,192 tokens' worth)")
-    p.add_argument("--micro-batch", type=int, help="rows run at a time; with --grad-accum it also sets the update: "
-                                                   "micro-batch x grad-accum rows")
-    p.add_argument("--grad-accum", type=int, help="micro-batches behind one optimizer update")
+    p.add_argument("--micro-batch", type=int, help="rows run at a time, to save memory; it must divide the update and does not change "
+                                                   "it (without --dataset the update is one micro-batch)")
+    p.add_argument("--grad-accum", type=int, help="micro-batches behind one update: sets the update to micro-batch (default 1) x "
+                                                  "grad-accum rows")
     p.add_argument("--steps", type=int, help="optimizer steps (default: one pass over --dataset; 20 for the demonstration)")
     p.add_argument("--epochs", type=float, help="passes over --dataset; the planner derives --steps from it")
     p.add_argument("--context", type=int, help="serve: tokens per sequence, prompt + output (default 4096)")
@@ -81,6 +82,22 @@ def _common(p):
     p.add_argument("--hardware", help="plan for a saved hardware profile (inspect --json) instead of probing this machine")
 
 
+def _update(a) -> tuple:
+    """``(rows behind an update, rows run at a time)`` from the options, None where the user left it open. ``--micro-batch`` alone says
+    nothing about the update."""
+    rows, split, accum = a.rows_per_update, a.micro_batch, a.grad_accum
+    for name, value in (("--rows-per-update", rows), ("--micro-batch", split), ("--grad-accum", accum)):
+        if value is not None and value < 1:
+            raise ValueError(f"{name} must be at least 1")
+    if accum is None:
+        return rows, split
+    if rows is None:
+        return (split or 1) * accum, split or 1
+    if rows != (split or rows // accum) * accum:
+        raise ValueError((f"--micro-batch {split} x " if split else "") + f"--grad-accum {accum} does not make --rows-per-update {rows}")
+    return rows, rows // accum
+
+
 def _recipe(a, data: dict):
     """The recipe for the user's data, settled before the hardware is looked at, and the workload and profile it gives."""
     from . import data as data_mod
@@ -89,14 +106,7 @@ def _recipe(a, data: dict):
 
     if a.workload != "train":
         raise ValueError("training data does not apply to a serving plan")
-    shape = {"rows_per_update": a.rows_per_update}
-    split = None
-    if a.micro_batch is not None or a.grad_accum is not None:         # both together have always set the update
-        split, accum = a.micro_batch or 1, a.grad_accum
-        if a.rows_per_update is None:
-            shape["rows_per_update"] = split * (accum or 1)
-        elif accum is not None and split * accum != a.rows_per_update:
-            raise ValueError(f"--micro-batch {split} x --grad-accum {accum} is not --rows-per-update {a.rows_per_update}")
+    rows, split = _update(a)
     settings = {k: getattr(a, k) for k in ("steps", "epochs", "optimizer", "learning_rate", "lr_schedule", "warmup_steps",
                                            "seed") if getattr(a, k) is not None}
     given = tuple(f"--{k.replace('_', '-')} {getattr(a, k)}" for k in
@@ -105,7 +115,7 @@ def _recipe(a, data: dict):
     context = context_length(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
     tokenizer = data_mod.load_tokenizer(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
     with data_mod.encode_dataset(tokenizer, spec, context=context) as encoded:
-        recipe = freeze_recipe(encoded.profile, context=context, seq_len=a.seq, given=given, **shape, **settings)
+        recipe = freeze_recipe(encoded.profile, context=context, seq_len=a.seq, rows_per_update=rows, given=given, **settings)
         if encoded.packing == "isolated":
             encoded.profile["packed"] = data_mod.packing_summary(encoded, recipe.seq_len)
         return recipe.workload(split or 1), encoded.profile, recipe
@@ -137,8 +147,12 @@ def _plan(a):
         raise ValueError("use --steps or --epochs, not both: with --epochs the planner derives the steps")
     profile = recipe = None
     if data is None:
-        w = Workload(kind=a.workload, seq_len=a.seq or 512, micro_batch=a.micro_batch or 1,
-                     grad_accum=a.grad_accum or max(1, (a.rows_per_update or 1) // (a.micro_batch or 1)),
+        from .recipe import check_split
+
+        rows, split = _update(a)
+        split = split or 1
+        check_split(rows or split, split)
+        w = Workload(kind=a.workload, seq_len=a.seq or 512, micro_batch=split, grad_accum=(rows or split) // split,
                      steps=a.steps if a.steps is not None else 20, epochs=a.epochs,
                      optimizer=a.optimizer or "adamw", context_len=a.context or (4096 if a.workload == "serve" else None),
                      concurrency=a.concurrency or (1 if a.workload == "serve" else None),

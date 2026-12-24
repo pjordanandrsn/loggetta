@@ -28,7 +28,15 @@ That trains once on every row. What is learned is settled by your data, before t
 
 A setting you give always wins, and the plan lists it. The machine decides only how an update is run, for example two rows at a
 time (`--micro-batch`): the update is still the mean over all its trained tokens, so the gradient is the same up to rounding. That
-keeps the recipe the same on every machine, not the final weights bit for bit.
+keeps the recipe the same on every machine, not the final weights bit for bit. `--micro-batch` must divide the update; to change the
+update itself, use `--rows-per-update` or `--grad-accum`.
+
+**One exception.** When memory is short, the plan may store frozen weights in 4 bits: the attention layers of a mixture-of-experts
+model, or all layers of a dense one. The adapters then learn on slightly different weights. The plan says when it does this, and
+`--fix attn_4bit=false` (dense: `--fix base=bf16`) forbids it. Rank, scaling and targets never depend on the machine.
+
+A small file gives few updates. Below 50 the plan starts with a warning and the `--epochs` that reaches 50. Fifty is a rule of thumb,
+not a measured limit.
 
 If an example is longer than the model takes, nothing is cut on its own. Loggetta stops before loading, names the rows, and says what
 each shorter `--seq` would leave out.

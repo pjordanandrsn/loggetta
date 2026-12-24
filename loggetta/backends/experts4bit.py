@@ -212,6 +212,11 @@ def probe(gpu) -> BackendStatus:
     return BackendStatus(True, "", versions, kernels)
 
 
+#: the ``QLoRASetup`` fields that change how a step is computed and not what it learns. A field missing here counts as learned, so a new
+#: one enters the recipe's digest until someone decides otherwise.
+COMPUTED = ("expert_residency", "pin", "expert_kernel", "dgrad", "keep_moe_layers")
+
+
 def candidates(topology, workload, constraints, status: BackendStatus) -> list:
     """Setups worth estimating, as dicts of ``QLoRASetup`` fields. Fields in ``constraints.fixed`` are not varied."""
     if workload.kind == "serve":

@@ -1,11 +1,16 @@
-"""The recipe: everything that decides what a training run learns, settled from the data before any hardware is looked at.
+"""The recipe: which rows a training run learns from, in which updates and at which rates, settled before any hardware is looked at.
 
 :func:`freeze_recipe` takes no hardware argument, so a recipe cannot depend on the machine. It fixes the rows (their length,
 order, packing, loss mask and positions, through the data options and the seed), which rows form each optimizer update, the
 passes over the data, the optimizer and the learning rates. What a machine may still choose is how an update is computed: where
 the experts live, how the update's whole rows are split into micro-batches, which loop runs them
-(:func:`loggetta.backends.experts4bit_train.train_update` weights each part by its trained tokens, so every split has the same
+(``backends.experts4bit_train.train_update`` weights each part by its trained tokens, so every split has the same
 gradient up to rounding). That promise is about the recipe, not about identical weights.
+
+The adapters' rank, scaling, dtype and targets are the backend's fixed defaults or the user's; no machine changes them. **One
+exception:** a card too small for it gets the frozen attention weights of a mixture-of-experts model in 4 bits (``attn_4bit``), or a
+dense model's frozen weights (``base``), and the adapters then learn on slightly different weights. The plan says so, and
+:meth:`Recipe.digest` counts it.
 
 A setting the user gives always wins, and :attr:`Recipe.given` names it.
 """
@@ -22,6 +27,12 @@ ROW_STEP = 1024
 TEXT_ROW_LENGTH = 2048
 #: tokens behind one optimizer update; a longer row is an update by itself
 UPDATE_TOKENS = 8192
+#: the trainer's constants: no option and no machine changes them
+GRAD_CLIP = 1.0
+WEIGHT_DECAY = 0.01
+#: a plan with fewer updates than this says so first; a rule of thumb, not a measurement
+FEW_UPDATES = 50
+FEW_UPDATES_TEXT = "Too few updates"
 
 
 class RecipeRefused(ValueError):
@@ -44,17 +55,19 @@ class Recipe:
     given: tuple = ()                   # settings the user gave
     reasons: tuple = ()
 
-    def digest(self) -> str:
-        """Two plans with one digest train on the same rows in the same updates at the same rates, on any machine."""
+    def digest(self, **learned) -> str:
+        """Two plans with one digest learn the same, up to rounding, on any machine: the same rows in the same updates at the same
+        rates, and the same ``learned``: the model and every setup field its backend does not list as :data:`COMPUTED` (rank, scaling,
+        targets, dtypes, how the frozen weights are stored). The planner passes those once a setup is selected."""
         d = {k: v for k, v in asdict(self).items() if k not in ("given", "reasons")}
+        d.update(learned=learned, grad_clip=GRAD_CLIP, weight_decay=WEIGHT_DECAY)
         return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
 
     def workload(self, micro_batch: int = 1):
         """This recipe with each update run ``micro_batch`` rows at a time."""
         from .plan import Workload
 
-        if self.rows_per_update % micro_batch:
-            raise ValueError(f"{micro_batch} rows at a time do not divide an update of {self.rows_per_update}")
+        check_split(self.rows_per_update, micro_batch)
         return Workload(seq_len=self.seq_len, micro_batch=micro_batch, grad_accum=self.rows_per_update // micro_batch,
                         optimizer=self.optimizer, learning_rate=self.learning_rate, lr_schedule=self.lr_schedule,
                         warmup_steps=self.warmup_steps, epochs=self.epochs, data=self.data, seed=self.seed,
@@ -66,11 +79,30 @@ def splits(rows_per_update: int) -> list:
     return [m for m in range(rows_per_update, 0, -1) if rows_per_update % m == 0]
 
 
+def check_split(rows_per_update: int, micro_batch: int) -> None:
+    """Refuse a micro-batch that does not divide the update: running it anyway would change what the update learns from."""
+    if rows_per_update % micro_batch:
+        fit = ", ".join(str(m) for m in reversed(splits(rows_per_update)))
+        raise ValueError(f"{micro_batch} rows at a time do not divide an update of {rows_per_update} rows; these do: {fit}")
+
+
+def few_updates(workload, supply: int, row: int) -> str | None:
+    """The warning for a run too short to learn much, with the ``--epochs`` that would do, or None. ``supply / row`` rows are one pass."""
+    if workload.epochs is None or workload.steps >= FEW_UPDATES:      # steps the user typed are the user's
+        return None
+    per_update = workload.rows_per_update
+    epochs = -(-((FEW_UPDATES - 1) * per_update + 1) * row // supply)
+    updates = -(-(epochs * supply // row) // per_update)
+    return (f"{FEW_UPDATES_TEXT}: this run makes {workload.steps} optimizer update(s), and an adapter usually learns little from fewer "
+            f"than {FEW_UPDATES}. --epochs {epochs} makes it {updates}, with every example read {epochs} times; more examples are "
+            "better than more passes")
+
+
 def freeze_recipe(profile: dict, *, context: int | None = None, seq_len: int | None = None,
                   rows_per_update: int | None = None, steps: int | None = None, epochs: float | None = None,
                   optimizer: str = "adamw", learning_rate: float = 2e-4, lr_schedule: str = "cosine",
                   warmup_steps: int | None = None, seed: int = 0, given: tuple = ()) -> Recipe:
-    """The recipe for the data of ``profile`` (:func:`loggetta.data.encode_dataset`) on a model that takes ``context`` tokens.
+    """The recipe for the data of ``profile`` (``data.encode_dataset``) on a model that takes ``context`` tokens.
 
     Whatever is None is chosen, with its reason: the shortest row length that cuts no example, updates of
     :data:`UPDATE_TOKENS`, one pass over the data. Raises :class:`RecipeRefused` when an example is longer than the model takes."""
