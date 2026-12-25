@@ -86,7 +86,8 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
                         f"{best.budget['device'] / GiB:.2f} GiB budget")
         n = len(recipe.reasons)
         return replace(best, reasons=(*best.reasons[:n], *said, *best.reasons[n:]),
-                       provenance={**best.provenance, "choice": {"tried": tried, "next": _entry(fits[1]) if len(fits) > 1 else None}})
+                       provenance={**best.provenance, "choice": {"tried": tried, "next": _entry(fits[1]) if len(fits) > 1 else None,
+                                                                   "same_model": _same_model(plans, best, rank)}})
 
     closest = min(plans, key=_smallest)
     refused = lambda reasons, suggestions: replace(  # noqa: E731
@@ -114,13 +115,15 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
         return any(p.status == "feasible" for p in try_all(shorter, _at_length(data_profile, n), micro_batch, loop))
 
     fitting = [n for n in ROW_LENGTHS if n < recipe.seq_len and fits_at(n)]
-    why = f"this machine holds rows of {fitting[-1]:,} tokens at most" if fitting else "no usual row length fits this machine"
-    freer = None
+    freer, under = None, ""
     if micro_batch or loop:                                 # what the settings for the split cost, if they are what stands in the way
         typed = " and ".join(x for x in (micro_batch and f"--micro-batch {micro_batch}", loop and f"--loop {loop.replace('_', '-')}") if x)
         longer = [n for n in {*ROW_LENGTHS, recipe.seq_len} if (fitting[-1] if fitting else 0) < n <= recipe.seq_len]
         freer = max((n for n in longer if fits_at(n, None, None)), default=None)
-        why += f" with {typed}" if freer else ""
+        under = f" with {typed}" if freer else ""
+    # only the usual lengths were tried, and a length between them may be priced above a longer one
+    why = (f"this machine holds rows of {fitting[-1]:,} tokens{under}, and no longer usual length" if fitting
+           else f"no usual row length fits this machine{under}")
     reasons = [f"no way to run an update of {recipe.rows_per_update} row(s) of {recipe.seq_len:,} tokens fits; {len(plans)} were tried, "
                f"the closest: {describe(closest.workload)}, {closest.refusal['reasons'][0]}"]
     suggestions = [s for s in closest.refusal.get("suggestions", ()) if "more device memory" in s or "more host memory" in s]
@@ -136,8 +139,17 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     else:
         reasons.insert(0, why)
     if freer:
-        suggestions.insert(0, f"leave out {typed}: then rows of up to {freer:,} tokens fit")
+        suggestions.insert(0, f"leave out {typed}: then rows of {freer:,} tokens fit")
     return refused(reasons, suggestions)
+
+
+def _same_model(plans, best, rank) -> list:
+    """The ways that need no other loaded model than ``best``'s setup, in order of speed, with their prices: what a run may
+    change to while it runs (:mod:`.pace`)."""
+    same = [(replace(p, selected=c), c) for p in plans for c in (p.selected, *p.alternatives)
+            if c is not None and c.backend == best.selected.backend and c.setup == best.selected.setup and _priced(c)]
+    return [{"micro_batch": p.workload.micro_batch, "grad_accum": p.workload.grad_accum, "loop": p.workload.loop,
+             "device_bytes": c.device_bytes, "fits": c.feasible} for p, c in sorted(same, key=lambda x: rank(x[0]))]
 
 
 def _at_length(profile, n: int):

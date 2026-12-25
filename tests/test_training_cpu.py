@@ -76,6 +76,53 @@ def test_command_to_saved_and_reloaded_adapter(base, monkeypatch, capsys, expert
         assert not torch.equal(first(ids).logits, tuned)                     # the adapter is what changed the model
 
 
+def test_a_long_run_measures_itself_and_survives_running_out_of_memory(base, monkeypatch, capsys):
+    """The command with the experts in host memory: measured on its own updates, and one that fails half done is done again."""
+    from transformers.models.qwen3_moe import modeling_qwen3_moe as q
+
+    from loggetta import cli, hardware
+    from loggetta.backends import experts4bit_train
+
+    real, state = q.Qwen3MoeAttention.forward, {"calls": 0, "failed": 0}
+    update = experts4bit_train.train_update
+
+    def train_update(model, rows, micro_batch, *a, **k):
+        state["calls"] = 0 if rows[0] == 4 * 60 else None                    # update 61, whatever way it runs in
+        return update(model, rows, micro_batch, *a, **k)
+
+    def forward(self, *a, **k):
+        if state["calls"] is not None and not state["failed"]:
+            state["calls"] += 1
+            if state["calls"] == 2:
+                state["failed"] = 1
+                raise torch.cuda.OutOfMemoryError("CUDA out of memory. Tried to allocate 1 MiB.")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(q.Qwen3MoeAttention, "forward", forward)
+    monkeypatch.setattr(experts4bit_train, "train_update", train_update)
+    monkeypatch.setattr(hardware, "probe", lambda **kw: hw())
+    monkeypatch.setattr(experts4bit_train, "run", functools.partial(experts4bit_train.run, device="cpu"))
+    (base / "card.json").write_text(json.dumps(hw().to_dict(), default=str))
+    (base / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ROWS * 220))
+    rc = cli.main(["train", str(base / "base"), "--dataset", str(base / "rows.jsonl"), "--hardware", str(base / "card.json"), "--seq", "32",
+                   "--rows-per-update", "4", "--experts", "host", "--fix", "expert_kernel=reference", "--fix", "pin=false",
+                   "--hours", "0.0001", "--out", str(base / "runs"), "--adapter-out", str(base / "adapter")])
+    said = capsys.readouterr()
+    assert rc == 0, said.out[-3000:] + said.err[-3000:]
+    receipt = json.loads(next((base / "runs").glob("*.json")).read_text())
+    pace, steps = receipt["pace"], receipt["workload"]["steps"]
+    assert receipt["status"] == "OK" and steps >= 100 and len(receipt["correctness"]["losses"]) == steps
+    assert pace["out_of_memory"] == {"probe": 0, "trial": 0, "training": 1, "any": True} and state["failed"]
+    assert pace["ways"][-1]["from_update"] == 61 and pace["ways"][-1]["to_update"] == steps
+    first, second = pace["forecasts"]
+    assert first["after_update"] < 12 and second["after_update"] == 64 and pace["actual_seconds"] > second["elapsed_seconds"]
+    assert "CUDA out of memory. Tried to allocate 1 MiB." in pace["errors"][0]["error"]
+    # the planned way failed part-way: the peak it reached is nothing to learn from, for the budget or for the next plan
+    assert receipt["licensed_for"] == ["context", "host_growth", "baseline"]
+    for text in ("New forecast: ", "Forecast: ", "more than the 0.0001 h you gave", "Out of memory in update 61", "ran out: 1 in training, 0 while"):
+        assert text in said.out
+
+
 def test_a_dataset_is_the_only_setting_needed(base, monkeypatch, capsys):
     """No row length, update, steps or rate given: the data settles them, every row trains once, and the plan says why."""
     from loggetta import cli, hardware

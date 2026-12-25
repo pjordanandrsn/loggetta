@@ -138,7 +138,8 @@ def frozen_digest(model):
     return out
 
 
-def run(plan, *, seed=0, warmup=2, log=print, adapter_dir=None, run_id=None):   # run_id: the dense manifest is /1
+def run(plan, *, seed=0, warmup=2, log=print, adapter_dir=None, run_id=None,    # run_id: the dense manifest is /1
+        started=None, hours=None):
     from ..execution import PlanNotExecutable
     from . import dense
 
@@ -155,6 +156,7 @@ def run(plan, *, seed=0, warmup=2, log=print, adapter_dir=None, run_id=None):   
 
     from ..data import TrainingData, prepare_data
     from ..measure import DriverMemorySampler, proc_status
+    from ..pace import Way
     from .dense_adapters import save_adapter
     from .experts4bit_adapters import validate_target
     from .experts4bit_train import TRAINED_STATUSES, link_h2d, train_loop
@@ -185,7 +187,7 @@ def run(plan, *, seed=0, warmup=2, log=print, adapter_dir=None, run_id=None):   
             result = train_loop(prepared.model, prepared.trainable, plan.model["model"], plan.workload,
                                 sampler, measured, seed=seed, warmup=warmup, log=log, prepared_data=data,
                                 device=f"cuda:{plan.constraints.device}", frozen_digest=frozen_digest,
-                                frozen_kind="dense")
+                                frozen_kind="dense", pace={"ways": Way.from_plan(plan), "started": started, "hours": hours})
         result["engaged"] = prepared.report
         if memory_policy is not None:
             result["engaged"]["memory_policy"] = memory_policy

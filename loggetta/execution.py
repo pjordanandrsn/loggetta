@@ -200,6 +200,11 @@ def execute(plan: ExecutionPlan, *, out_dir: str | None = None, seed: int | None
         receipt["artifacts"] = result["artifacts"]
     if "artifact_error" in result:
         receipt["artifact_error"] = result["artifact_error"]
+    if result.get("pace"):
+        receipt["pace"] = pace = dict(result["pace"])
+        pace["actual_seconds"] = time.time() - ((inputs or {}).get("started") or t0)
+        if not pace["chosen_way_held"]:      # the planned way failed part-way: what it reached is no peak to learn from
+            receipt["licensed_for"] = ["context", "host_growth", "baseline"]
     receipt = shareable.record(receipt)         # no local path in a shared record (provenance, model, adapter, notes)
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
@@ -248,6 +253,21 @@ def summarize(receipt: dict) -> str:
                  f"last third {c['loss_last_third_mean']:.4f}; finite={c['all_finite']}",
                  f"  integrity  sampled frozen {frozen_kind} bytes unchanged={c[f'frozen_{frozen_kind}_bytes_unchanged']}; "
                  f"adapters moved={c['adapters_moved']}"]
+    pace = receipt.get("pace")
+    if pace:
+        from .choose import describe
+        from .plan import Workload
+        from .pace import clock_text
+
+        for u in pace["ways"] if len(pace["ways"]) > 1 else ():
+            w = Workload(micro_batch=u["micro_batch"], grad_accum=u["parts"], loop=u["loop"])
+            rows.append(f"  updates    {u['from_update']} to {u['to_update']}: {describe(w)} ({u['why']})")
+        rows.append(f"  time       {clock_text(pace['actual_seconds'])} from start to saved adapter" + "".join(
+            f"; forecast after update {f['after_update']}: {clock_text(f['total_seconds'])}"
+            + (", saving not counted" if f["saves_seconds"] is None else "") for f in pace["forecasts"]))
+        out = pace["out_of_memory"]
+        if out["any"]:
+            rows.append(f"  memory     ran out: {out['training']} in training, {out['probe']} while trying rows, {out['trial']} in a trial")
     rows.append("  memory                      estimated   measured   residual")
     for k, v in cmp.items():
         res = v.get("residual")
