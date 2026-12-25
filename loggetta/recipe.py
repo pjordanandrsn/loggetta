@@ -32,6 +32,7 @@ GRAD_CLIP = 1.0
 WEIGHT_DECAY = 0.01
 #: a plan with fewer updates than this says so first; a rule of thumb, not a measurement
 FEW_UPDATES = 50
+FROM_THE_DATA = "recipe, from the data alone: "      # how a plan's reasons begin where the recipe speaks
 FEW_UPDATES_TEXT = "Too few updates"
 
 

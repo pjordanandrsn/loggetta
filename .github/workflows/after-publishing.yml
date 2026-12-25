@@ -1,0 +1,34 @@
+name: After publishing
+
+# Installs the version from the index in a clean environment, runs inspect, and makes one plan. No GPU, no model weights.
+# The publishing workflow starts it once the upload has finished; it can also be started by hand.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "the version on the index, such as 0.8.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install from the index, inspect, plan
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          python scripts/check_published.py "${VERSION#v}" | tee -a "$GITHUB_STEP_SUMMARY"

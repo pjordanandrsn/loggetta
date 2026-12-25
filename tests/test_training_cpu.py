@@ -18,8 +18,8 @@ ROWS = [{"instruction": "name a color", "output": "red green blue"}, {"instructi
         {"instruction": "name a color", "output": "blue"}, {"instruction": "count", "output": "two one"}]
 
 
-@pytest.fixture
-def base(tmp_path):
+def tiny(tmp_path, experts=4, layers=2):
+    """``tmp_path`` with a random Qwen3-MoE and its tokenizer in ``base`` and a user's rows beside it."""
     from tokenizers import Tokenizer
     from tokenizers.models import WordLevel
     from tokenizers.pre_tokenizers import Whitespace
@@ -28,8 +28,8 @@ def base(tmp_path):
     words = "<eos> <unk> name a color count red green blue one two three four ### Instruction Response : .".split()
     torch.manual_seed(7)
     Qwen3MoeForCausalLM(Qwen3MoeConfig(
-        hidden_size=64, intermediate_size=128, moe_intermediate_size=128, num_experts=4, num_experts_per_tok=2,
-        num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2, head_dim=16, vocab_size=32,
+        hidden_size=64, intermediate_size=128, moe_intermediate_size=128, num_experts=experts, num_experts_per_tok=2,
+        num_hidden_layers=layers, num_attention_heads=4, num_key_value_heads=2, head_dim=16, vocab_size=32,
         max_position_embeddings=256, decoder_sparse_step=1)).save_pretrained(tmp_path / "base")
     raw = Tokenizer(WordLevel({w: i for i, w in enumerate(words)}, unk_token="<unk>"))
     raw.pre_tokenizer = Whitespace()
@@ -37,6 +37,11 @@ def base(tmp_path):
                             pad_token="<eos>").save_pretrained(tmp_path / "base")
     (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ROWS * 8))
     return tmp_path
+
+
+@pytest.fixture
+def base(tmp_path):
+    return tiny(tmp_path)
 
 
 @pytest.mark.parametrize("experts,loop", [("device", "stock"), ("host", "stock"), ("host", "layer-major")])

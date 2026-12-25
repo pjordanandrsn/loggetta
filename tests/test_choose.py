@@ -65,13 +65,14 @@ def topo():
 
 
 def one_price_each():
-    """An estimate that takes each price once: it depends on the setup and the work, not on the machine."""
+    """An estimate that takes each price once: it depends on the setup and the work, its loss in chunks or not, and layer by layer on the
+    card's size in GiB."""
     real, seen = experts4bit.estimate, {}
 
-    def estimate(topology, setup, w):
-        key = (id(topology), json.dumps(setup, sort_keys=True), w.tokens_per_microbatch, w.optimizer, w.loop,
-               w.grad_accum if w.loop == "layer_major" else 0)
-        return seen[key] if key in seen else seen.setdefault(key, real(topology, setup, w))
+    def estimate(topology, setup, w, card_bytes=None):
+        key = (id(topology), json.dumps(setup, sort_keys=True), w.optimizer, w.loop, w.loss_in_chunks, *experts4bit.held_at_once(w),
+               -(-card_bytes // 2**30) if w.loop == "layer_major" else 0)
+        return seen[key] if key in seen else seen.setdefault(key, real(topology, setup, w, card_bytes))
 
     return estimate
 
@@ -296,19 +297,21 @@ def test_layer_by_layer_without_a_dataset_is_held_to_the_same_rules(topo, layer_
     assert plan(topo, machine(24, 64), w).status == "feasible"
 
 
-def test_a_receipt_of_one_loop_does_not_speak_for_the_other(topo, layer_major):
+def test_a_receipt_of_one_loop_or_loss_does_not_speak_for_the_other(topo, layer_major):
     p = pick(topo, 12, 64)
     assert p.workload.loop == "layer_major"
     seen = {"run_id": "r1", "status": "OK", "model": p.model, "setup": p.selected.setup, "hardware": p.hardware,
-            "measured": {"device_peak_bytes": GiB}, "workload": {"loop": "layer_major", "grad_accum": p.workload.grad_accum,
+            "measured": {"device_peak_bytes": GiB}, "workload": {"loop": "layer_major", "grad_accum": p.workload.grad_accum, "loss_in_chunks": True,
                                                                 "tokens_per_microbatch": p.workload.tokens_per_microbatch}}
     at = [topo.model, p.selected.setup]
     gpu = machine(12, 64).gpus[0]
     assert _observed([seen], *at, p.workload, gpu) is seen
     assert _observed([seen], *at, replace(p.workload, loop="stock"), gpu) is None
     assert _observed([seen], *at, replace(p.workload, grad_accum=2), gpu) is None
-    stock = {**seen, "workload": {k: v for k, v in seen["workload"].items() if k != "loop"}}           # a receipt from before loops were recorded
-    assert _observed([stock], *at, p.workload, gpu) is None and _observed([stock], *at, replace(p.workload, loop="stock"), gpu) is stock
+    assert p.workload.loss_in_chunks and _observed([seen], *at, replace(p.workload, loss_in_chunks=None), gpu) is None
+    stock = {**seen, "workload": {k: v for k, v in seen["workload"].items() if k not in ("loop", "loss_in_chunks")}}      # from before either was recorded
+    assert _observed([stock], *at, p.workload, gpu) is None
+    assert _observed([stock], *at, replace(p.workload, loop="stock", loss_in_chunks=None), gpu) is stock
 
 
 def test_a_dense_model_gets_the_split_that_fits_and_a_refused_one_its_reason():
@@ -322,6 +325,25 @@ def test_a_dense_model_gets_the_split_that_fits_and_a_refused_one_its_reason():
         pick(dense, 80, 128, loop="layer_major")
     p = pick(describe_model(tr.GPT2Config(architectures=["GPT2LMHeadModel"])), 80, 128)
     assert p.status == "refused" and "choice" not in p.provenance
+
+
+def test_a_plan_says_nothing_of_lengths_that_it_priced(topo):
+    """A shorter part can need more: experts4bit-qlora adds that to its price, or warns where it is told that all have one length. Loggetta
+    prices each length that the run will have, by itself, so its plan does neither."""
+    from experts4bit_qlora.recipe import QLoRASetup, estimate_qlora_footprint
+
+    recipe, said = freeze_recipe(data(1000), context=40960), set()
+    alone = {"fixed_length": True} if "fixed_length" in inspect.signature(estimate_qlora_footprint).parameters else {}
+    for m in (1, 2, 4, 8):
+        w = recipe.workload(m)
+        w = replace(w, steps=100, rows=99 * w.rows_per_update + 5)                      # the last update holds 5 rows
+        p = plan(topo, machine(48, 64), w, Constraints(expert_residency=("host",)))
+        assert p.status == "feasible" and not [u for u in p.selected.unmodelled if "shorter" in u], m
+        assert "a shorter micro-batch" not in p.to_json(), m
+        fp = estimate_qlora_footprint(topo, QLoRASetup(**p.selected.setup), tokens_per_microbatch=w.tokens_per_microbatch, **alone)
+        said |= {m for u in fp.unmodelled if "micro-batches shorter than" in u}
+    if experts4bit.layer_major_refusal(topo) is None:                                   # releases that have the warning
+        assert said >= {2, 4, 8}, "the package words its warning in another way: change what experts4bit.py looks for"
 
 
 def test_too_little_host_memory_is_refused(topo):
@@ -367,3 +389,17 @@ if __name__ == "__main__":                       # writes the rows of docs/CHOIC
     lines = [x for x in TABLE.read_text().splitlines() if not (x.startswith("| ") and x[2].isdigit())]
     at = next(i for i, x in enumerate(lines) if x.startswith("|---")) + 1
     TABLE.write_text("\n".join(lines[:at] + table(qwen()) + lines[at:]) + "\n")
+
+
+def test_train_says_what_it_picked_in_a_few_lines(topo, layer_major):
+    p = filed(topo, 12, 64, 2048)
+    text = p.brief()
+    lines = text.splitlines()
+    assert len(lines) <= 20 and "recipe, from the data alone" not in text
+    for said in p.reasons[:p.provenance["choice"]["reasons"]]:                   # every reason for the recipe and the choice, in its words
+        assert any(line.endswith(said.removeprefix("recipe, from the data alone: ")) for line in lines), said
+    assert "an estimate, not a guarantee" in text
+    assert not any(r in text for r in p.reasons[p.provenance["choice"]["reasons"]:])       # the rest is in the whole plan
+    assert "12 GB: experts on host" in text
+    refused = replace(filed(topo, 8, 64, 8192), data_profile=None)
+    assert refused.status == "refused" and refused.brief() == refused.render()             # a refusal is said in full

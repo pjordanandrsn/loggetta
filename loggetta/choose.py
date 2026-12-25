@@ -35,10 +35,15 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     """The plan for ``recipe`` on ``hardware``: feasible with the way that ranks first, or refused with what would fit."""
     from .backends import BACKENDS
     from .model import Refused
-    from .planner import loop_refusal, plan
+    from .planner import loop_refusal, plan, small_card
 
     backends = BACKENDS if backends is None else backends
     admitted = [] if isinstance(topology, Refused) else [b for b in backends if b.refusal(topology) is None]
+
+    whole = [b.loss_in_chunks_refusal(topology) for b in admitted if hasattr(b, "loss_in_chunks_refusal")]
+    if not small_card(hardware.gpu(constraints.device)):
+        whole = []
+    in_chunks = True if None in whole else None
 
     def offered(parts):                                     # a model nobody takes still gets one plan: the refusal in full
         seen = [w for b in admitted for w in getattr(b, "ways", lambda *a: ["stock"])(topology, parts)]
@@ -54,7 +59,7 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     def try_all(r, profile, micro_batch=micro_batch, loop=loop):
         plans = []
         for w in ways(r, offered, micro_batch=micro_batch, loop=loop):
-            p = plan(topology, hardware, w, constraints, backends=backends, observations=observations, data_profile=profile,
+            p = plan(topology, hardware, replace(w, loss_in_chunks=in_chunks), constraints, backends=backends, observations=observations, data_profile=profile,
                      checkpoint=checkpoint, recipe=r)
             plans.append(p)
             if p.status == "refused" and "closest" not in p.refusal:      # the data, the model or the card itself: no way changes that
@@ -72,6 +77,8 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     if fits:
         best = fits[0]
         said = [f"an update's {recipe.rows_per_update} row(s): {describe(best.workload)}; {len(fits)} of {len(plans)} ways to run it fit"]
+        said += ["every loss is taken in chunks, as on every card of up to 16 GB: an update's logits are never whole on the card" if why is None
+                 else f"the loss is not always taken in chunks, as it would be on a card of up to 16 GB: {why}" for why in whole]
         if len(fits) > 1:
             other = best.selected.label() != fits[1].selected.label()
             said.append(f"next in line: {describe(fits[1].workload)}" + (f", {fits[1].selected.label()}" if other else ""))
@@ -87,7 +94,7 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
         n = len(recipe.reasons)
         return replace(best, reasons=(*best.reasons[:n], *said, *best.reasons[n:]),
                        provenance={**best.provenance, "choice": {"tried": tried, "next": _entry(fits[1]) if len(fits) > 1 else None,
-                                                                   "same_model": _same_model(plans, best, rank)}})
+                                                                "reasons": n + len(said), "same_model": _same_model(plans, best, rank)}})
 
     closest = min(plans, key=_smallest)
     refused = lambda reasons, suggestions: replace(  # noqa: E731
@@ -153,7 +160,7 @@ def _same_model(plans, best, rank) -> list:
 
 
 def _at_length(profile, n: int):
-    """``profile`` as if packed at ``n`` tokens, for a price: how many rows that makes does not matter to one update."""
+    """``profile`` as if packed at ``n`` tokens, for a price. How many rows that makes is not known here, so no smaller last update is priced."""
     if profile is None or profile.get("packing_mode") != "isolated":
         return profile
     return {**profile, "packed": {**profile["packed"], "seq_len": n, "rows": 1 << 30}}

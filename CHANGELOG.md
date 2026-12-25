@@ -1,43 +1,100 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (not released yet)
 
-### Receipts record experts4bit-qlora 0.58.0's new switches by value
+**One command, nothing else to set:** `loggetta train MODEL --dataset rows.jsonl`. Your data sets the recipe, your machine sets how it
+runs, and the run says how long it will take.
 
-experts4bit-qlora 0.58.0 reads ten new `E4B_*` switches. Each can change a route, a kernel, a plan or a number, so each is now
-recorded by value (`loggetta.measure.E4B_VALUE_KNOBS`), and two runs that differ only in one of them hash apart:
-`E4B_ATTN_SPLIT_FIXED`, `E4B_DENSE_LT_PIN`, `E4B_INT8_HEAD_ROWS`, `E4B_PAGED_ADAPTER_ACCEPT_BASE_MISMATCH`, `E4B_PAGED_KV_POOL`,
-`E4B_PAGED_LOADED_CHUNK_TOKENS`, `E4B_PAGED_MERGED_ARENA`, `E4B_PAGED_PREFILL_EVERY`, `E4B_TRAIN_DETERMINISTIC` and
-`E4B_TRAIN_DET_GATHER`. The test that every installed backend switch is classified failed against the 0.58.0 wheel until now.
+**Needs** experts4bit-qlora 0.61.0 and grouped-nf4-gemm 0.54.0 or later.
 
-### The planner head-to-head at the release
+### New
 
-`bench/h2h-planner/RESULTS-h2h-planner.md`: Loggetta 0.7.0, installed from PyPI, re-planned SPLIT-v3's 21 held-out rows with no
-receipts on file. Every row's outcome is the one its receipt recorded when it ran: 18 COVERED and 3 HOST_UNDER, the three being
-ERNIE-4.5-21B-A3B with its experts on the host of an RTX A4000, which the held-out band already warns about. The estimates are
-byte-identical to the recorded ones on 20 of the 21 rows. Hugging Face Accelerate 1.15.0's `estimate-memory` is reported beside them
-as a full-precision Adam estimate, never like-for-like. The read's public copies are in `evidence/2026-10-24-h2h-planner/`, made by
-`bench/h2h-planner/project_public.py`, which replaces local paths and nothing else.
+- **The recipe comes from the data.** Rows long enough that no example is cut, updates of 8,192 tokens, one pass over every row, shuffled
+  with `--seed`. The plan says why. An example longer than the model can take stops the command before the load and is named. Fewer than 50
+  updates give a warning, with the `--epochs` that would reach 50.
+- **The way it runs comes from the machine.** Every way to split and place an update is priced; of those that should fit, the one
+  measurements rank fastest is taken, and the plan shows the rest. [docs/CHOICES.md](docs/CHOICES.md) lists made-up machines from 8 to 80 GB.
+  They rest on estimates: none has run them.
+  - `--micro-batch`, `--experts` and the new `--loop` still fix a part of it by hand.
+  - Frozen weights go to 4 bits only when nothing else fits. Where that would be faster, the plan says how to ask for it.
+  - At least 1 GiB of host memory is left free.
+  - On a card of up to 16 GB, mixture-of-experts training takes every loss in chunks and keeps at least 1.5 GiB free above PyTorch's own
+    peak. `E4B_CHUNKED_LM_LOSS` and `--headroom` overrule this.
+  - Layer by layer needs experts4bit-qlora 0.61.0, and is not offered for a model that draws random numbers of its own, such as dropout or
+    router noise.
+- **`train` prints what it chose and why in about 20 lines.** The whole plan is in the run's report, and `plan` still prints it.
+- **A forecast.** The first updates are timed and the run says how long it takes from start to saved adapter. `--hours` says when that is
+  too long; nothing is stopped. Runs of 100 updates or more also try the next way in line and keep it if it is at least 5% faster. If that
+  trial runs out of memory, the run goes back to the way it had.
+- **An interrupted run goes on.** A run saves about every 30 minutes, and `loggetta train --resume OUT/RUN_ID` goes on from the last save.
+  It prints that line when it starts.
+  - On a CPU a continued run ends with the same bytes as one never stopped. On a card this is not measured yet, and a real power cut and
+    network disks have not been tried.
+  - It refuses to go on with another model, other rows, another seed, other learning rates or other adapter settings, and names what differs.
+    It goes on from any folder, also after the run's own folder was moved.
+  - The disk needs room for three saves beside the adapter, checked before the first update. The final adapter is read back before it gets
+    its name, and then the saves go.
+    `--save-minutes M` changes the spacing; 0 turns saving off.
+  - Reports and adapters say how often a run was continued. Only the MoE backend saves; in Python, only with `save_minutes`.
+- **Running out of memory is survived.** The update is done again, whole, in a way that needs less, and a new forecast follows. The report
+  holds every such failure. In the optimizer's own step the run goes back to its last save; without saves it ends.
+- **The layer-by-layer way checks itself.** If it refuses a model, the usual way takes over, unless you typed `--loop layer-major` or no
+  usual way fits; then the run stops and says so.
+- **A run that would leave adapters untrained stops.** An adapter that is still all zero after the first update that could train it ends
+  the run with its name. Until now such a run ended with OK.
+- **A refusal says what is wrong**, also when it is not memory: settings that exclude each other, a time per step no way reaches, or free
+  memory that could not be read. It offers a row length only if that fits with your settings.
+- **Plans show what held-out runs observed** for the same model, card and placement, as a range of measured over estimated. It is not a
+  prediction, and it warns where estimates ran low: ERNIE-4.5-21B-A3B with its experts in host memory on an RTX A4000 needed up to 1.055
+  times the estimate, in 3 of 4 runs.
 
-### Plans and receipts record a card id, not the GPU's UUID
+### Changed with `--dataset`
 
-Plans, receipts and saved hardware profiles (`inspect --json`) now record `hardware.gpu.uuid_hash`: a keyed hash of the
-GPU's UUID under a random per-install key, created owner-only on first use and never written out. They no longer record
-the UUID itself, so a shared receipt does not name the exact card it ran on. `execute` still refuses a plan made for
-another card, by comparing card ids; a plan saved by an older version is compared by its UUID as before. One deliberate
-limit: a plan made on one install and run from another install on the same machine reads as another card, because the
-keys differ, and asks you to plan again there. `evidence/README.md` notes which receipts predate the change.
+| Left out | Before | Now |
+| :--- | :--- | :--- |
+| `--seq` | 512, which could cut examples | the shortest usual length that cuts none |
+| `--steps` | 20 | one pass over the data |
+| the update | one row | 8,192 tokens' worth |
+| order of the rows | as in the file | shuffled; `--no-shuffle-data` keeps it |
 
-### Plans: the held-out band
+- `--micro-batch` alone splits the update and must divide it; it used to set it. `--grad-accum` still sets it.
+- `--epochs` trains the rows left over at the end in a smaller last update; they used to be dropped.
+- `execute` refuses a `--seed` other than the plan's. Give it to `plan`.
 
-A training plan prints, under its totals, what held-out rows observed for the same model, card and placement: the range
-of measured / estimate for the device driver peak, the allocated peak and, with the experts on the host, the host peak,
-"observed on N held-out rows from M machines". It is not a prediction, and a further machine may fall outside it.
-Where an estimate ran low on a held-out row, the plan warns. The first such warning: ERNIE-4.5-21B-A3B with its experts
-on the host of an RTX A4000, whose host estimate ran low on 3 of 4 held-out rows (up to 1.055x). A band needs 2 rows
-from 2 distinct machines; a one-box cohort prints a named no-band, and anything else is unmeasured. The band never
-changes the plan, and the plan file records it under `band`. It reads `loggetta/planner_bands.json`, built from
-`evidence/planner-split/SPLIT-v3.json` by `bench/build_planner_bands.py`.
+### Changed for every training run
+
+- **It saves on the way**, about every 30 minutes: also a saved plan and the demonstration without `--dataset`. If the disk has no room for
+  three saves and the adapter, it stops before the first update and says so. `--save-minutes 0` switches this off. Only the MoE backend saves.
+- A `--micro-batch` that does not divide `--rows-per-update` is refused; it used to be rounded down.
+- Otherwise saved plans and the demonstration train as before.
+
+### Reports and plans
+
+- They record a card id made with a key of your installation, no longer the GPU's UUID. A plan made in one installation and run in another
+  on the same machine therefore reads as another card and asks for a new plan. `evidence/README.md` lists the older reports.
+- They record the runtime's newer switches by value, so runs that differ only in one can be told apart.
+
+### Fixed
+
+- **If you trained with `--fix keep_moe_layers=N`, train again.** With experts4bit-qlora 0.49.0 to 0.60.0, attention in the kept layers did not
+  train, and earlier layers got wrong gradients; the run still said OK. It affects every earlier Loggetta. No plan sets this by itself.
+- Qwen3-MoE trains again where the plan puts attention in 4 bits. With experts4bit-qlora 0.57.0 to 0.60.0, every earlier Loggetta stopped at
+  the load.
+- The plan prices a smaller last update too. It can need more memory than a full one.
+- The plan counts the optimizer's copy as the largest group it updates at once, not as all adapters.
+- Pricing a setup no longer draws random weights: plans are much faster and leave torch's random state alone.
+- With `adamw`, the default, the optimizer step made a passing copy as large as all adapters, which no plan counted. It is now at most
+  64 MiB, or one tensor if that is larger; the estimate leaves that out. The weights are the same bit for bit on a CPU; on a card this is not
+  measured yet. `adamw_8bit` never made one.
+- A refused plan with a smaller last update no longer ends in an error.
+- In a container, free host memory is the smaller of what the limit leaves and what the machine has.
+
+### Checked
+
+- The whole training path runs on a CPU with a tiny model in every test run, from the command to a reloaded adapter.
+- Loggetta 0.7.0 planned 21 held-out runs again with no reports on file: 18 stayed within the plan, and 3, all ERNIE-4.5-21B-A3B on the host
+  of an RTX A4000, needed more host memory than planned ([results](bench/h2h-planner/RESULTS-h2h-planner.md)).
+- The README and the PyPI page no longer compare speed with an old Unsloth release.
 
 ## 0.7.0 — 2026-10-24
 

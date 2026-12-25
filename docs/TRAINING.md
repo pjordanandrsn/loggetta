@@ -36,6 +36,10 @@ update itself, use `--rows-per-update` or `--grad-accum`.
 model, or all layers of a dense one. The adapters then learn on slightly different weights. The plan says when it does this, and
 `--fix attn_4bit=false` (dense: `--fix base=bf16`) forbids it. Rank, scaling and targets never depend on the machine.
 
+**On a card of up to 16 GB** a mixture-of-experts run takes every loss over 512 tokens at a time, so an update's logits are never whole on
+the card, and keeps at least 1.5 GiB free above PyTorch's own peak. The loss is the same up to rounding. `E4B_CHUNKED_LM_LOSS` and
+`--headroom` overrule this.
+
 **While it runs.** The first updates are also the measurement, so nothing is computed twice for it except the short check below:
 
 1. Update 1 runs. Then every other kind of row in your data (one example, several, the smaller last update) is tried once without
@@ -169,7 +173,7 @@ Keep headroom for it.
 profile: the file changed, or the tokenizer did. Plans made before 0.3 have no profile; they, and the Alpaca
 demonstration, read only the rows the token budget needs, as before.
 
-Without `--adapter-out`, each execution chooses a fresh `OUT/RUN_ID/adapter` directory. The run report is
+Without `--adapter-out`, each execution chooses a fresh `OUT/RUN_ID/adapter` directory: `receipts/RUN_ID/adapter` if you give no `--out`. The run report is
 `OUT/RUN_ID.json`, preserving the existing report-discovery layout. An existing adapter output path is rejected
 before training; it is never overwritten. `execute(plan, out_dir=None)` returns the report to the Python caller
 and defaults the adapter directory to `runs/RUN_ID/adapter`.
@@ -398,6 +402,11 @@ For an already prepared matching runtime model, use
 `loggetta.backends.experts4bit_adapters.load_adapter_weights(model, adapter)`. Its trainable adapter layout and
 dtypes must match the artifact exactly. This is useful for validating a save/reload round trip without reloading
 the frozen model weights.
+
+**Where a mixture-of-experts adapter works.** `load_adapter` and `loggetta inspect --adapter` take every one, also with attention trained in
+4 bits. experts4bit-qlora's paged server takes neither an adapter with trained experts, which is what this command makes unless you say
+`--fix train_experts=false`, nor one trained on 4-bit attention. Its export to the PEFT layout
+(`python -m experts4bit_qlora.adapter_peft ADAPTER_DIR OUT_DIR`) takes both, but does not record that attention was in 4 bits.
 
 ## Validation scope
 
