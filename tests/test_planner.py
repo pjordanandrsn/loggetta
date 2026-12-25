@@ -59,6 +59,11 @@ def test_the_recipe_digest_moves_with_what_is_learned_and_not_with_how(topo):
         assert digest(**what) != base
 
 
+def test_a_refused_plan_with_a_smaller_last_update_still_gets_its_suggestions(topo):
+    p = plan(topo, hw(1.0), Workload(seq_len=2048, micro_batch=2, grad_accum=2, steps=3, rows=10))
+    assert p.status == "refused" and any("tokens per micro-batch" in x or "no token count" in x for x in p.refusal["suggestions"])
+
+
 def _resident_bytes(topo, seq=512):
     p = plan(topo, hw(), Workload(seq_len=seq), Constraints(expert_residency=("device",), fixed={"attn_4bit": False}))
     return p.selected.device_bytes

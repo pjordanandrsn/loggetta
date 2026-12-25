@@ -113,7 +113,7 @@ DEFAULT_RESERVE_FRAC = 0.20
 
 
 def host_headroom_policy(budget: int) -> int:
-    """Host memory a serve plan leaves unused: max(1 GiB, 5% of the budget). The server's CPU tier allocates compute
+    """Host memory a serve plan, or a plan made from a recipe, leaves unused: max(1 GiB, 5% of the budget). The server's CPU tier allocates compute
     buffers no estimate prices (+0.72 GiB measured during generation on OLMoE-1B-7B, RTX A2000 seat, two solver runs)."""
     return max(GiB, int(HEADROOM_FRAC * budget))
 
@@ -406,6 +406,8 @@ def _observed(observations, model, setup, workload, gpu):
     for obs in observations:
         if (shared_label(obs.get("model", {}).get("model")) == shared_label(model) and obs.get("setup") == setup
                 and obs.get("workload", {}).get("tokens_per_microbatch") == workload.tokens_per_microbatch
+                and obs.get("workload", {}).get("loop", "stock") == workload.loop
+                and (workload.loop == "stock" or obs["workload"].get("grad_accum") == workload.grad_accum)
                 and obs.get("hardware", {}).get("gpu", {}).get("name") == (gpu.name if gpu else None)
                 and obs.get("status") in MEASURED_STATUSES and obs.get("status") is not None):
             return obs
@@ -629,7 +631,8 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
         host_budget = hardware.host.memory_available.value or 0
         host_src = f"{hardware.host.memory_available.source}: available now"
     headroom = constraints.headroom if constraints.headroom is not None else headroom_policy(dev_budget)
-    host_headroom = host_headroom_policy(host_budget) if workload.kind == "serve" else 0
+    # a serving plan, and one made from a recipe: nobody is watching it, and the estimate has read low on host memory
+    host_headroom = host_headroom_policy(host_budget) if workload.kind == "serve" or recipe is not None else 0
     budget = {"device": int(dev_budget), "device_source": dev_src, "host": int(host_budget),
               "host_source": host_src, "headroom": int(headroom)}
     if host_headroom:
@@ -674,6 +677,12 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
     problem = c_compiler_problem(hardware.host, gpu)
     if problem is not None:                     # Triton cannot build its startup helper here: the run would die late
         return refuse([problem[0]], suggestions=problem[1])
+    unread = [(what, option) for what, option, asked, fact in (
+        (f"the free memory of {gpu.name}", "--vram", constraints.vram_budget, gpu.memory_free),
+        ("this machine's free memory", "--ram", constraints.ram_budget, hardware.host.memory_available)) if asked is None and fact.value is None]
+    if unread:                                  # not known is not zero: no estimate can be held against it
+        return refuse([f"{' and '.join(what for what, _ in unread)} could not be read, so no plan can be checked against it"],
+                      suggestions=[f"{option} N: the GiB this run may use" for _, option in unread])
     if torch_facts is not None and torch_facts.version is not None and torch_facts.available is None:
         warnings.append(f"could not ask torch {torch_facts.version} whether it can use the GPU "
                         f"({torch_facts.note}); the plan assumes it can")
@@ -693,6 +702,12 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
     if not usable:
         return refuse([f"no installed backend plans {workload.kind!r} workloads yet "
                        f"(backends: {', '.join(b.NAME for b in backends)}; they plan {sorted({w for b in backends for w in b.WORKLOADS})})"])
+
+    if workload.kind == "train" and workload.loop != "stock":
+        runs = [b for b in usable if workload.loop in _loops(b)(topology, workload.grad_accum)]
+        if not runs:
+            return refuse([loop_refusal(usable, topology, workload.rows_per_update)], suggestions=["leave out --loop"])
+        usable = runs
 
     dev_over, host_over, reserve_frac, reserve_meta = _overheads(hardware, gpu, observations, backends)
     link_gbps, link_basis, link_src = link_bandwidth(gpu, observations)
@@ -820,7 +835,10 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
                                    rank=rank, rank_note=note, bounds=bounds))
     if not cands:
         return refuse(["no backend produced a candidate"])
-    feasible = sorted((c for c in cands if c.feasible), key=lambda c: (c.rank, c.backend))
+    # planning a recipe for speed: a setup that leaves the learned weights as they are goes before a faster one that does not
+    learned = {b.NAME: getattr(b, "learned_rank", lambda setup: ()) if recipe is not None and constraints.objective == "speed"
+               else lambda setup: () for b in usable}
+    feasible = sorted((c for c in cands if c.feasible), key=lambda c: (learned[c.backend](c.setup), c.rank, c.backend))
     infeasible = sorted((c for c in cands if not c.feasible), key=lambda c: (c.device_bytes, c.host_bytes))
     perf = {"statement": "not predicted: no performance model is calibrated for this backend yet; the ordering "
                          "below rests on measured relative speeds, not on a time estimate", "estimate": None}
@@ -876,6 +894,20 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
                          provenance=prov, band=band, **common)
 
 
+def _loops(backend):
+    """``(topology, parts) -> the loops`` a backend runs an update in."""
+    return getattr(backend, "ways", lambda topology, parts: ["stock"])
+
+
+def loop_refusal(backends, topology, rows: int) -> str:
+    """Why none of ``backends`` runs this model's update of ``rows`` rows layer by layer."""
+    why = [w for b in backends for w in [getattr(b, "layer_major_refusal", lambda t: None)(topology)] if w]
+    if not any(hasattr(b, "ways") for b in backends):
+        why = ["only experts kept in host memory gain from it, so only a mixture-of-experts model takes it"]
+    return "--loop layer-major cannot run here: " + (why[0] if why else f"it needs an update in at least two parts, and this one of {rows} "
+                                                                        "row(s) runs in one")
+
+
 def _suggest(topology, workload, constraints, budget, closest, backends, statuses, dev_over, host_over,
              reserve_frac=DEFAULT_RESERVE_FRAC):
     if workload.kind == "serve":
@@ -885,8 +917,12 @@ def _suggest(topology, workload, constraints, budget, closest, backends, statuse
     if dev_short > 0:
         out.append(f"{dev_short / GiB:.2f} GiB more device memory (a larger --vram budget, or free what other "
                    "processes hold)")
-    if closest.host_bytes > budget["host"]:
-        out.append(f"{(closest.host_bytes - budget['host']) / GiB:.2f} GiB more host memory")
+    host_margin = budget.get("host_headroom", 0)
+    if closest.host_bytes + host_margin > budget["host"]:
+        need = closest.host_bytes
+        if host_margin:                                    # the margin is a share of the budget, so it grows with it
+            need = max(need + GiB, math.ceil(need / (1 - HEADROOM_FRAC)))
+        out.append(f"{(need - budget['host']) / GiB:.2f} GiB more host memory")
     if constraints.dense_reserve_policy is not None:
         return out + ["Explicit DQ10 policy: replan a registered subject/rung/setup; no default-policy relaxation."]
     for b in backends:
@@ -896,7 +932,7 @@ def _suggest(topology, workload, constraints, budget, closest, backends, statuse
             dev = int((1 + reserve_frac) * sum(r[2] for r in raw if r[1] == "device")) + sum(x.bytes for x in dev_over)
             host = sum(r[2] for r in raw if r[1] == "host") + sum(x.bytes for x in host_over)
             margin = max(budget["headroom"], getattr(b, "minimum_headroom", lambda *a: 0)(setup, dev))
-            if not refusals and dev + margin <= budget["device"] and host <= budget["host"]:
+            if not refusals and dev + margin <= budget["device"] and host + host_margin <= budget["host"]:
                 out.append(f"{words}: {dev / GiB:.2f} GiB device + {host / GiB:.2f} GiB host fits")
                 break
         else:
@@ -908,7 +944,7 @@ def _suggest(topology, workload, constraints, budget, closest, backends, statuse
         t = workload.tokens_per_microbatch
         while t > 16:
             t //= 2
-            w = Workload(**{**workload.__dict__, "seq_len": t, "micro_batch": 1})
+            w = Workload(**{**workload.__dict__, "seq_len": t, "micro_batch": 1, "rows": None})
             raw, _, refusals = b.estimate(topology, closest.setup, w)
             dev = int((1 + reserve_frac) * sum(r[2] for r in raw if r[1] == "device")) + sum(x.bytes for x in dev_over)
             if not refusals and dev + budget["headroom"] <= budget["device"]:

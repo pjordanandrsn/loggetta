@@ -49,6 +49,9 @@ class Workload:
     rows: int | None = None
     #: draws the order of the rows and the adapters' first values; None = given to ``execute`` (plans made before recipes)
     seed: int | None = None
+    #: how one update runs: "stock" (each part's forward and backward in turn) or "layer_major" (all parts through one layer, then the
+    #: next, so offloaded experts are copied once an update). The gradient is the same up to rounding.
+    loop: str = "stock"
 
     def __post_init__(self):
         for name in ("seq_len", "micro_batch", "grad_accum", "steps"):
@@ -79,6 +82,8 @@ class Workload:
                                               or not isinstance(self.warmup_steps, int) or self.warmup_steps < 0):
             raise ValueError("warmup_steps must be a non-negative integer")
 
+        if self.loop not in ("stock", "layer_major"):
+            raise ValueError("loop must be stock or layer_major")
         if self.seed is not None and (isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0):
             raise ValueError("seed must be a non-negative integer")
         if self.rows is not None and not (self.steps - 1) * self.rows_per_update < self.rows <= self.steps * self.rows_per_update:
@@ -207,8 +212,8 @@ class ExecutionPlan:
             del out["workload"]["lr_schedule"]
         if out["workload"]["warmup_steps"] is None:
             del out["workload"]["warmup_steps"]
-        for key in ("rows", "seed"):
-            if out["workload"][key] is None:
+        for key, default in (("rows", None), ("seed", None), ("loop", "stock")):
+            if out["workload"][key] == default:
                 del out["workload"][key]
         if out["data_profile"] is None:
             del out["data_profile"]
@@ -237,17 +242,19 @@ class ExecutionPlan:
     def render(self, verbose: bool = False) -> str:
         gb = lambda n: f"{n / GiB:6.2f} GiB"  # noqa: E731
         m, w = self.model, self.workload
+        have = lambda side: "  not read" if self.budget[f"{side}_source"].startswith("unknown") else gb(self.budget[side])  # noqa: E731
         shape = (f"{w.context_len} tokens per sequence x {w.concurrency} sequences" if w.kind == "serve" else
                  f"seq {w.seq_len} x micro-batch {w.micro_batch} (= {w.tokens_per_microbatch} tokens/forward), "
-                 f"grad-accum {w.grad_accum}, {w.steps} steps")
+                 f"grad-accum {w.grad_accum}, {w.steps} steps"
+                 + (", layer by layer" if w.loop == "layer_major" else ""))
         from .recipe import FEW_UPDATES_TEXT
 
         first = [x for x in self.warnings if x.startswith(FEW_UPDATES_TEXT)]      # before everything else, not at the end
         out = [f"WARNING   {x}" for x in first] + [""] * bool(first)
         out += [f"Model     {m.get('model')}  ({m.get('model_type')}; {m.get('summary', '')})",
                f"Workload  {w.kind}: {shape}",
-               f"Budget    device {gb(self.budget['device'])} [{self.budget['device_source']}]   "
-               f"host {gb(self.budget['host'])} [{self.budget['host_source']}]   "
+               f"Budget    device {have('device')} [{self.budget['device_source']}]   "
+               f"host {have('host')} [{self.budget['host_source']}]   "
                f"headroom {gb(self.budget['headroom'])} [policy]"
                + (f"   host headroom {gb(self.budget['host_headroom'])} [policy]" if self.budget.get("host_headroom") else "")]
         if w.kind == "train":

@@ -4,6 +4,7 @@ A tiny random Qwen3-MoE and a made-up 12 GB card: the plan is the card's, the ru
 one part cannot: the command, the plan, the loader, the loop, the saved files and the reload, in one process each way."""
 import functools
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -38,22 +39,27 @@ def base(tmp_path):
     return tmp_path
 
 
-@pytest.mark.parametrize("experts", ["device", "host"])
-def test_command_to_saved_and_reloaded_adapter(base, monkeypatch, capsys, experts):
+@pytest.mark.parametrize("experts,loop", [("device", "stock"), ("host", "stock"), ("host", "layer-major")])
+def test_command_to_saved_and_reloaded_adapter(base, monkeypatch, capsys, experts, loop):
     from loggetta import cli, hardware, load_adapter
-    from loggetta.backends import experts4bit_train
+    from loggetta.backends import experts4bit, experts4bit_train
+
+    why = loop == "layer-major" and experts4bit.layer_major_refusal(SimpleNamespace(architecture="Qwen3MoeForCausalLM"))
+    if why:
+        pytest.skip(why)
 
     monkeypatch.setattr(hardware, "probe", lambda **kw: hw())                 # execute() asks which card is here
     monkeypatch.setattr(experts4bit_train, "run", functools.partial(experts4bit_train.run, device="cpu"))
     (base / "card.json").write_text(json.dumps(hw().to_dict(), default=str))
     rc = cli.main(["train", str(base / "base"), "--dataset", str(base / "rows.jsonl"), "--hardware", str(base / "card.json"),
                    "--seq", "32", "--micro-batch", "2", "--grad-accum", "2", "--steps", "3", "--learning-rate", "0.01",
-                   "--experts", experts, "--fix", "expert_kernel=reference", "--fix", "pin=false",
+                   "--experts", experts, "--loop", loop, "--fix", "expert_kernel=reference", "--fix", "pin=false",
                    "--out", str(base / "runs"), "--adapter-out", str(base / "adapter")])
     said = capsys.readouterr()
     assert rc == 0, said.out[-3000:] + said.err[-3000:]
     receipt = json.loads(next((base / "runs").glob("*.json")).read_text())
     assert receipt["status"] == "OK" and receipt["setup"]["expert_residency"] == experts
+    assert receipt["workload"]["loop"] == loop.replace("-", "_") and receipt["workload"]["micro_batch"] == 2
     done = receipt["correctness"]
     assert done["all_finite"] and done["adapters_moved"] and done["frozen_expert_bytes_unchanged"]
     assert len(done["losses"]) == 3 and receipt["measured"]["device_peak_bytes"] is None

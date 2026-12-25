@@ -59,6 +59,8 @@ def _common(p):
                                                    "it (without --dataset the update is one micro-batch)")
     p.add_argument("--grad-accum", type=int, help="micro-batches behind one update: sets the update to micro-batch (default 1) x "
                                                   "grad-accum rows")
+    p.add_argument("--loop", choices=("stock", "layer-major"),
+                   help="how one update runs; layer-major copies offloaded experts once an update (default: chosen)")
     p.add_argument("--steps", type=int, help="optimizer steps (default: one pass over --dataset; 20 for the demonstration)")
     p.add_argument("--epochs", type=float, help="passes over --dataset; the planner derives --steps from it")
     p.add_argument("--context", type=int, help="serve: tokens per sequence, prompt + output (default 4096)")
@@ -99,7 +101,7 @@ def _update(a) -> tuple:
 
 
 def _recipe(a, data: dict):
-    """The recipe for the user's data, settled before the hardware is looked at, and the workload and profile it gives."""
+    """The recipe for the user's data, settled before the hardware is looked at: ``(rows at a time if given, profile, recipe)``."""
     from . import data as data_mod
     from .model import context_length
     from .recipe import freeze_recipe
@@ -110,7 +112,7 @@ def _recipe(a, data: dict):
     settings = {k: getattr(a, k) for k in ("steps", "epochs", "optimizer", "learning_rate", "lr_schedule", "warmup_steps",
                                            "seed") if getattr(a, k) is not None}
     given = tuple(f"--{k.replace('_', '-')} {getattr(a, k)}" for k in
-                  ("seq", "rows_per_update", "micro_batch", "grad_accum", *settings) if getattr(a, k) is not None)
+                  ("seq", "rows_per_update", "micro_batch", "grad_accum", "loop", *settings) if getattr(a, k) is not None)
     spec = data_mod.TrainingData.from_dict(data)
     context = context_length(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
     tokenizer = data_mod.load_tokenizer(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
@@ -118,7 +120,7 @@ def _recipe(a, data: dict):
         recipe = freeze_recipe(encoded.profile, context=context, seq_len=a.seq, rows_per_update=rows, given=given, **settings)
         if encoded.packing == "isolated":
             encoded.profile["packed"] = data_mod.packing_summary(encoded, recipe.seq_len)
-        return recipe.workload(split or 1), encoded.profile, recipe
+        return split, encoded.profile, recipe
 
 
 def _plan(a):
@@ -146,6 +148,9 @@ def _plan(a):
     if a.epochs is not None and a.steps is not None:
         raise ValueError("use --steps or --epochs, not both: with --epochs the planner derives the steps")
     profile = recipe = None
+    loop = a.loop and a.loop.replace("-", "_")
+    if loop and a.workload != "train":
+        raise ValueError("--loop is how a training update runs: it does not apply to a serving plan")
     if data is None:
         from .recipe import check_split
 
@@ -158,9 +163,9 @@ def _plan(a):
                      concurrency=a.concurrency or (1 if a.workload == "serve" else None),
                      learning_rate=2e-4 if a.learning_rate is None else a.learning_rate,
                      lr_schedule=(a.lr_schedule or "cosine") if a.workload == "train" else "constant",
-                     warmup_steps=a.warmup_steps if a.workload == "train" else None, seed=a.seed)
+                     warmup_steps=a.warmup_steps if a.workload == "train" else None, seed=a.seed, loop=loop or "stock")
     else:                                    # every row validated and tokenized before the model is looked at
-        w, profile, recipe = _recipe(a, data)
+        split, profile, recipe = _recipe(a, data)
     topo = describe_model(a.model, revision=a.revision, trust_remote_code=a.trust_remote_code)
     if a.hardware:
         from .hardware import HardwareProfile
@@ -175,8 +180,12 @@ def _plan(a):
                     allow_development_executor=a.allow_development_executor)
     from .model import checkpoint_size
 
-    return plan(topo, hw, w, c, observations=load_observations(a.observations), data_profile=profile, recipe=recipe,
-                checkpoint=checkpoint_size(a.model, revision=a.revision))
+    known = dict(observations=load_observations(a.observations), checkpoint=checkpoint_size(a.model, revision=a.revision))
+    if recipe is None:
+        return plan(topo, hw, w, c, **known)
+    from .choose import choose
+
+    return choose(topo, hw, recipe, c, data_profile=profile, micro_batch=split, loop=loop, **known)
 
 
 #: ``execute`` / ``train`` exit codes by the receipt's status; any status not listed exits 1

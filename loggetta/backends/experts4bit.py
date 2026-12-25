@@ -16,7 +16,9 @@ Running a plan is :func:`executor`: a training plan's setup is built by ``prepar
 """
 from __future__ import annotations
 
+import inspect
 import itertools
+import os
 from dataclasses import dataclass, field
 
 from ..shareable import match_key as shared_label
@@ -80,7 +82,20 @@ def describe(model, *, revision=None, trust_remote_code=False):
     except ImportError as e:
         raise NoModelProvider("no model-family provider installed: experts4bit-qlora with arch.topology is "
                               f"required to describe a model ({e})") from e
-    return describe_moe(model, revision=revision, trust_remote_code=trust_remote_code)
+    topology = describe_moe(model, revision=revision, trust_remote_code=trust_remote_code)
+    object.__setattr__(topology, "random_draws", _random_draws(model, revision, trust_remote_code))      # no field of the runtime's has it
+    return topology
+
+
+def _random_draws(model, revision, trust_remote_code) -> str | None:
+    """The settings by which a model's own forward draws random numbers in training (dropout, router noise), or None."""
+    if isinstance(model, (str, os.PathLike)):
+        from transformers import AutoConfig
+
+        model = AutoConfig.from_pretrained(model, revision=revision, trust_remote_code=trust_remote_code)
+    on = {f"{k} {v:g}" for part in {id(c): c for c in (model, model.get_text_config())}.values() for k, v in part.to_dict().items()
+          if ("dropout" in k or k == "router_jitter_noise") and isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0}
+    return ", ".join(sorted(on)) or None
 
 
 def refusal(topology) -> str | None:
@@ -238,6 +253,8 @@ def candidates(topology, workload, constraints, status: BackendStatus) -> list:
         "attn_4bit": [False, True] if wrappable and not attn.any_bias else [False],
         "pin": [True, False],
     }
+    if getattr(workload, "loop", "stock") == "layer_major" and constraints.expert_residency is None:
+        axes["expert_residency"] = ["host"]        # layer by layer saves copies; experts on the card have none
     for k, v in fixed.items():
         axes[k] = [v]
     keys = sorted(axes)
@@ -442,10 +459,11 @@ def explain(sel, feasible, infeasible, budget, status, constraints, workload, to
                    f"{budget['headroom'] / GiB:.2f} GiB headroom fits the {budget['device'] / GiB:.2f} GiB budget")
     else:
         need = min((c.device_bytes for c in resident), default=None)
+        once = getattr(workload, "loop", "stock") == "layer_major"
         out.append("experts host-backed (pinned, streamed one layer at a time): "
                    + (f"the cheapest resident setup needs {need / GiB:.2f} GiB + headroom, over the "
                       f"{budget['device'] / GiB:.2f} GiB budget" if need is not None and constraints.objective == "speed"
-                      else f"chosen by objective {constraints.objective}"))
+                      else f"layer by layer, so an update copies them once and not {workload.grad_accum} times" if once else f"chosen by objective {constraints.objective}"))
     out.append(f"expert kernel {s['expert_kernel']}: {describe_kernel(s, status)}")
     if constraints.objective == "speed":
         out += [f"ordering, {axis}: {ev}" for axis, ev in SPEED_EVIDENCE.items()]
@@ -552,6 +570,63 @@ def fill_knobs(topology, setup: dict, workload) -> list:
     return [(k, side, hi) for k, side in (("vram_gb", "device"), ("dram_gb", "host"))]
 
 
+def layer_major_refusal(topology) -> str | None:
+    """Why the installed experts4bit-qlora cannot run or price an update layer by layer on this model, or None."""
+    try:
+        from experts4bit_qlora.engines import layer_major
+        from experts4bit_qlora.recipe import estimate_qlora_footprint
+    except ImportError:
+        return "this experts4bit-qlora has no layer-major step"
+    if "position_ids" not in getattr(layer_major, "BATCH_KEYS", ()):
+        return "this experts4bit-qlora's layer-major step ignores where packed examples begin"
+    if "layer_major_microbatches" not in inspect.signature(estimate_qlora_footprint).parameters:
+        return "this experts4bit-qlora cannot price a layer-major step"
+    if topology.architecture not in layer_major.SUPPORTED:
+        return f"experts4bit-qlora's layer-major step does not support {topology.architecture or topology.model_type}"
+    if getattr(topology, "random_draws", None):
+        return f"this model draws random numbers in its forward ({topology.random_draws}), and layer by layer would draw them in another order"
+    return None
+
+
+def ways(topology, parts: int) -> list:
+    """The loops that can run an update in ``parts``. (The loss in pieces is no choice here: experts4bit-qlora takes it by size.)"""
+    return ["stock"] + (["layer_major"] if parts > 1 and layer_major_refusal(topology) is None else [])
+
+
+def learned_rank(setup: dict) -> tuple:
+    """What a setup changes about the weights the adapters learn on. It goes before speed when a recipe is planned."""
+    return (1 if setup.get("attn_4bit") else 0,)
+
+
+def _copies(setup: dict, workload) -> int:
+    return 0 if setup["expert_residency"] == "device" else 1 if workload.loop == "layer_major" else workload.grad_accum
+
+
+def update_rank(setup: dict, workload) -> tuple:
+    """Speed order of ways to run one update, from measured relations: experts on the card; then the grouped kernel; then the fewest
+    copies of the experts an update (layer by layer, four parts: 2.1 to 2.4 times the stock loop's speed on two cards and two
+    models); then attention unquantized, pinned memory, and fewer, larger parts."""
+    card, kernel, attn4, pin, kept = speed_rank(setup)
+    return card, kernel, _copies(setup, workload), attn4, pin, workload.grad_accum, kept
+
+
+def faster_if(best, others) -> str | None:
+    """The faster way a user may ask for when keeping the learned weights as they are cost speed. ``best`` and ``others`` are
+    ``(setup, workload)`` pairs that fit."""
+    mine = update_rank(*best)[:3]
+    setup, w = min(others, key=lambda o: update_rank(*o), default=best)
+    if best[0]["attn_4bit"] or not setup["attn_4bit"] or update_rank(setup, w)[:3] >= mine:
+        return None
+    if setup["expert_residency"] == "device":
+        why = "the experts would fit on the card, with nothing to copy"
+    else:
+        once = "once" if _copies(setup, w) == 1 else f"{_copies(setup, w)} times"
+        why = f"the experts would be copied {once} an update and not {mine[2]} times"
+        if mine[2] >= 4 and w.loop == "layer_major":
+            why += " (2.1 to 2.4 times as fast at four, where measured)"
+    return f"faster on this machine with --fix attn_4bit=true: {why}; the adapters then learn on slightly different weights"
+
+
 def estimate_env() -> dict | None:
     """The environment switches experts4bit-qlora's estimate reads, with their values in this process, as
     experts4bit-qlora reports them (``recipe.estimate_env``), or None where the installed release has no such accessor.
@@ -573,8 +648,19 @@ def estimate(topology, setup: dict, workload):
         return [(i.name, i.where, i.bytes, i.basis, i.detail) for i in fp.items], fp.unmodelled, fp.refusals
     from experts4bit_qlora.recipe import QLoRASetup, estimate_qlora_footprint
 
-    fp = estimate_qlora_footprint(topology, QLoRASetup(**setup), tokens_per_microbatch=workload.tokens_per_microbatch,
-                                  optimizer=workload.optimizer)
+    parts = {}
+    if workload.loop == "layer_major":
+        why = layer_major_refusal(topology)
+        if why is None and setup["expert_residency"] == "device":
+            why = "layer by layer refuses experts on the card: there are no copies to save"
+        if why is not None:
+            return [], (), (why,)
+        parts = {"layer_major_microbatches": workload.grad_accum}
+    import torch
+
+    with torch.device("meta"):        # it builds the adapters to size them; without this they are real, take seconds and draw random numbers
+        fp = estimate_qlora_footprint(topology, QLoRASetup(**setup), tokens_per_microbatch=workload.tokens_per_microbatch,
+                                      optimizer=workload.optimizer, **parts)
     lines = [(i.name, i.where, i.bytes, i.basis, i.detail) for i in fp.items]
     unmodelled = fp.unmodelled
     if not fp.refusals and setup.get("expert_kernel") == "grouped_nf4":
