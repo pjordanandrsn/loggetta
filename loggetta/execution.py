@@ -18,6 +18,7 @@ import json
 import os
 import time
 import uuid
+from contextlib import nullcontext
 from pathlib import Path
 
 from . import shareable
@@ -111,7 +112,8 @@ def check_estimate_env(plan: ExecutionPlan, backend, log=print) -> dict | None:
     planned = (plan.provenance or {}).get("estimate_env")
     if planned is None:
         return None
-    running = getattr(backend, "estimate_env", lambda: None)()
+    with getattr(backend, "loss_rule", nullcontext)(plan.workload):
+        running = getattr(backend, "estimate_env", lambda: None)()
     if running is None:
         running = {}
     differs = sorted(k for k in set(planned) | set(running) if planned.get(k) != running.get(k))

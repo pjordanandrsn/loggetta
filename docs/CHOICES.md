@@ -26,6 +26,7 @@ hand: updates of 8,192 tokens, in rows of the length your longest example needs.
 - **4-bit attention**: the frozen attention weights take less memory, and the adapters learn on slightly different weights. This is the only
   choice that touches what is learned, so it is taken only when nothing else fits. Where it would only be faster, the plan says how to ask
   for it.
+- On cards of up to 16 GB every loss is taken in chunks, and at least 1.5 GiB stays free above PyTorch's own peak.
 
 **What this rests on.** Layer by layer needs experts4bit-qlora 0.61.0 or later; with an older one it is not offered, and the 12 GB rows differ.
 These are made-up machines with 4% of the card and 15% of the host memory already in use. None of them has run these

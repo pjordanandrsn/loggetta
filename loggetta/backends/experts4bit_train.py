@@ -128,6 +128,7 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
     from ..data import TrainingData, prepare_data
     from ..measure import DriverMemorySampler, proc_status
     from ..pace import Way
+    from .experts4bit import loss_rule
     from .experts4bit_adapters import V2Unavailable, adapter_schema, save_adapter, v2_preflight, validate_target
 
     target = validate_target(adapter_dir) if adapter_dir is not None else None
@@ -157,8 +158,9 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
                 "data_prepare_seconds": data_seconds, "data_token_cache_bytes": prepared.info["token_cache_bytes"]}
         with DriverMemorySampler() as smi:
             t0 = time.time()
-            prep = prepare_qlora_training(plan.model["model"], QLoRASetup(**plan.selected.setup), device=device,
-                                          revision=plan.model.get("revision"))
+            with loss_rule(plan.workload):
+                prep = prepare_qlora_training(plan.model["model"], QLoRASetup(**plan.selected.setup), device=device,
+                                              revision=plan.model.get("revision"))
             meas["load_seconds"] = time.time() - t0
             meas["load_device_peak_bytes"] = torch.cuda.max_memory_allocated() if is_cuda else None
             meas["host_anon_after_load_bytes"] = proc_status().get("RssAnon")
@@ -184,7 +186,8 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
                              pace={"ways": Way.from_plan(plan), "started": started, "hours": hours}, saves=saves)
         out["engaged"] = dict(prep.report)
         if before is not None:
-            out["engaged"]["chunked_lm_loss"] = loss_branch(prep.model, before, loss_branch_counters())
+            with loss_rule(plan.workload):
+                out["engaged"]["chunked_lm_loss"] = loss_branch(prep.model, before, loss_branch_counters())
         if target is not None:
             out["artifacts"] = {}
             if out["status"] not in TRAINED_STATUSES:
@@ -450,7 +453,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
         digest_before, b_norm_before = at.start["digest"], at.start["b_norm"]
         if pace and pace["ways"]:
             pace = {**pace, **saves.pace(pace["ways"])}
-    began = at.updates
+    began, looked = at.updates, False
     model.train()
     sync()
     if is_cuda:
@@ -506,6 +509,9 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
             at.updates = step + 1
             at.step_seconds.append(time.time() - ts)
             at.losses.append(acc)
+            if not looked and lrs[step] > 0:                 # a warm-up may begin at 0, and then nothing has moved yet
+                looked = True
+                every_adapter_moved(model, step)
             if step == began or (step + 1) % 5 == 0 or step + 1 == w.steps:
                 log(f"  step {step + 1}/{w.steps}  loss {acc:.4f}  {at.step_seconds[-1]:.2f}s  "
                     f"peak {(torch.cuda.max_memory_allocated() / GiB if is_cuda else 0):.2f} GiB", flush=True)
@@ -563,6 +569,25 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     return {"measured": meas, "correctness": correctness, "data": data_info, "status": status,
             **({} if record is None else {"pace": record}),
             **({} if saves is None else {"saves": saves.record(), "continued": saves.note()})}
+
+
+class UntrainedAdapters(ValueError):
+    pass
+
+
+def every_adapter_moved(model, step: int) -> None:
+    """Every trained ``lora_B`` starts at zero, and the first update with a learning rate changes it. One that is still all zero gets no
+    gradient: the run would end well and leave a part of the model untrained."""
+    import torch
+
+    trained = [(n, p) for n, p in model.named_parameters() if p.requires_grad and "lora_B" in n]
+    moved = torch.stack([p.detach().any() for _, p in trained]).tolist() if trained else []
+    still = [n for (n, _), ok in zip(trained, moved) if not ok]
+    if still:
+        raise UntrainedAdapters(
+            f"after update {step + 1}, {len(still)} of {len(trained)} trained adapters are still all zero: {', '.join(still[:3])}"
+            f"{', ...' if len(still) > 3 else ''}. They get no gradient, so the run would leave them untrained; it stops here. The fault is in the "
+            "software and not in your data: use the newest experts4bit-qlora and grouped-nf4-gemm, and leave out any --fix")
 
 
 class HalfStep(OutOfMemory):

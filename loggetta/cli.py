@@ -70,7 +70,7 @@ def _common(p, resume=False):
     p.add_argument("--device", type=int, default=0)
     p.add_argument("--vram", help="device budget in GiB (default: free now)")
     p.add_argument("--ram", help="host budget in GiB (default: available now)")
-    p.add_argument("--headroom", help="device headroom in GiB (default: max(0.5, 5%% of budget))")
+    p.add_argument("--headroom", help="device headroom in GiB (default: max(0.5, 5%% of budget), more on a card of up to 16 GB)")
     p.add_argument("--experts", choices=("any", "device", "host"), default="any",
                    help="where frozen experts may live")
     p.add_argument("--fix", action="append", metavar="FIELD=VALUE",

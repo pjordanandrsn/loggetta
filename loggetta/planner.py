@@ -13,6 +13,7 @@ import inspect
 import json
 import math
 import re
+from contextlib import nullcontext
 from dataclasses import replace
 
 from . import bands
@@ -111,6 +112,14 @@ def headroom_policy(budget: int) -> int:
 
 
 DEFAULT_RESERVE_FRAC = 0.20
+
+#: a card of at most this much memory keeps a backend's ``SMALL_CARD_MARGIN`` free above PyTorch's own peak and takes every loss in chunks,
+#: in a plan made from a recipe
+SMALL_CARD = 16 * GiB
+
+
+def small_card(gpu) -> bool:
+    return gpu is not None and bool(gpu.memory_total.value) and gpu.memory_total.value <= SMALL_CARD
 
 
 def host_headroom_policy(budget: int) -> int:
@@ -408,6 +417,7 @@ def _observed(observations, model, setup, workload, gpu):
         if (shared_label(obs.get("model", {}).get("model")) == shared_label(model) and obs.get("setup") == setup
                 and obs.get("workload", {}).get("tokens_per_microbatch") == workload.tokens_per_microbatch
                 and obs.get("workload", {}).get("loop", "stock") == workload.loop
+                and obs["workload"].get("loss_in_chunks") == workload.loss_in_chunks
                 and (workload.loop == "stock" or obs["workload"].get("grad_accum") == workload.grad_accum)
                 and obs.get("hardware", {}).get("gpu", {}).get("name") == (gpu.name if gpu else None)
                 and obs.get("status") in MEASURED_STATUSES and obs.get("status") is not None
@@ -772,14 +782,17 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
             host = sum(ln.bytes for ln in lines if ln.where == "host")
             return lines, dev, host, unmodelled, refusals
 
-        def candidate_headroom(setup, device_bytes):
-            return max(headroom, getattr(b, "minimum_headroom", lambda *a: 0)(setup, device_bytes))
+        margin = getattr(b, "SMALL_CARD_MARGIN", 0) if recipe is not None and constraints.headroom is None and small_card(gpu) else 0
+
+        def candidate_headroom(setup, lines, device_bytes):
+            reserved = sum(ln.bytes for ln in lines if ln.name.startswith("allocator reserve"))
+            return max(headroom, getattr(b, "minimum_headroom", lambda *a: 0)(setup, device_bytes), margin - reserved)
 
         def side_fits(setup, side):
             lines, dev, host, _, refusals = price(setup)
             if refusals:
                 return False
-            return dev + candidate_headroom(setup, dev) <= dev_budget if side == "device" else host + host_headroom <= host_budget
+            return dev + candidate_headroom(setup, lines, dev) <= dev_budget if side == "device" else host + host_headroom <= host_budget
 
         for setup in b.candidates(topology, workload, constraints, st):
             # knobs a backend asks the planner to size: the largest value its side of the budget allows (policy).
@@ -805,7 +818,7 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
                 setup = b.resolve(topology, setup, workload)
             lines, dev, host, unmodelled, refusals = price(setup)
             rejected = list(refusals)
-            required_headroom = candidate_headroom(setup, dev)
+            required_headroom = candidate_headroom(setup, lines, dev)
             bounds = ({"device_headroom_bytes": required_headroom} if required_headroom != headroom else {})
             link = sum(ln.bytes for ln in lines if ln.where == "link") * workload.grad_accum
             if link and link_gbps:
@@ -878,7 +891,8 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
         learned = {k: v for k, v in sel.setup.items() if k not in getattr(b, "COMPUTED", ())}
         owner = common["model"] or {}
         prov["recipe_sha256"] = recipe.digest(model=model_label(owner.get("model")), revision=owner.get("revision"), **learned)
-    env = getattr(b, "estimate_env", lambda: None)()
+    with getattr(b, "loss_rule", nullcontext)(workload):
+        env = getattr(b, "estimate_env", lambda: None)()
     if env is not None:                                    # the switches the estimate read, so execute can check them
         prov["estimate_env"] = env
     lb = load_bound(sel.host_bytes, hardware, checkpoint)

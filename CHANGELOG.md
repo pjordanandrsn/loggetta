@@ -18,6 +18,8 @@ runs, and the run says how long it will take.
   - `--micro-batch`, `--experts` and the new `--loop` still fix a part of it by hand.
   - Frozen weights go to 4 bits only when nothing else fits. Where that would be faster, the plan says how to ask for it.
   - At least 1 GiB of host memory is left free.
+  - On a card of up to 16 GB, mixture-of-experts training takes every loss in chunks and keeps at least 1.5 GiB free above PyTorch's own
+    peak. `E4B_CHUNKED_LM_LOSS` and `--headroom` overrule this.
   - Layer by layer needs experts4bit-qlora 0.61.0, and is not offered for a model that draws random numbers of its own, such as dropout or
     router noise.
 - **`train` prints what it chose and why in about 20 lines.** The whole plan is in the run's report, and `plan` still prints it.
@@ -38,6 +40,8 @@ runs, and the run says how long it will take.
   holds every such failure. In the optimizer's own step the run goes back to its last save; without saves it ends.
 - **The layer-by-layer way checks itself.** If it refuses a model, the usual way takes over, unless you typed `--loop layer-major` or no
   usual way fits; then the run stops and says so.
+- **A run that would leave adapters untrained stops.** After the first update, any trained adapter that is still all zero ends the run with its
+  name. Until now such a run ended with OK.
 - **A refusal says what is wrong**, also when it is not memory: settings that exclude each other, a time per step no way reaches, or free
   memory that could not be read. It offers a row length only if that fits with your settings.
 - **Plans show what held-out runs observed** for the same model, card and placement, as a range of measured over estimated. It is not a

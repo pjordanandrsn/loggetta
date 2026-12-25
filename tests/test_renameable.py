@@ -46,6 +46,10 @@ def test_no_environment_variable_is_read():
                         # experts4bit_serve.measure_serve: a WRITE, handing a serve plan's settings to experts4bit-qlora,
                         # whose PagedServeConfig.from_env reads only the process environment
                         'os.environ.update(env)',
+                        # experts4bit.loss_rule: a WRITE for the length of one estimate or one load, then put back. That is the only
+                        # way experts4bit-qlora takes its rule for the loss; what the user has set is left alone
+                        'os.environ.get("E4B_CHUNKED_LM_LOSS")', 'os.environ["E4B_CHUNKED_LM_LOSS"] = "1"',
+                        'os.environ.pop("E4B_CHUNKED_LM_LOSS")', 'os.environ["E4B_CHUNKED_LM_LOSS"] = before',
                         # measure.backend_env_names: NAMES only, so the serve executor can refuse inherited switches
                         'sorted(k for k in os.environ if k.startswith(("E4B_", "GNF4_")))'):
             text = text.replace(allowed, "")

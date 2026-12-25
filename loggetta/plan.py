@@ -53,6 +53,9 @@ class Workload:
     #: how one update runs: "stock" (each part's forward and backward in turn) or "layer_major" (all parts through one layer, then the
     #: next, so offloaded experts are copied once an update). The gradient is the same up to rounding.
     loop: str = "stock"
+    #: True: every training loss is taken over a few hundred tokens at a time, so an update's logits are never whole on the card. None =
+    #: the backend decides by their size. The loss is the same up to rounding.
+    loss_in_chunks: bool | None = None
 
     def __post_init__(self):
         for name in ("seq_len", "micro_batch", "grad_accum", "steps"):
@@ -213,7 +216,7 @@ class ExecutionPlan:
             del out["workload"]["lr_schedule"]
         if out["workload"]["warmup_steps"] is None:
             del out["workload"]["warmup_steps"]
-        for key, default in (("rows", None), ("seed", None), ("loop", "stock")):
+        for key, default in (("rows", None), ("seed", None), ("loop", "stock"), ("loss_in_chunks", None)):
             if out["workload"][key] == default:
                 del out["workload"][key]
         if out["data_profile"] is None:
@@ -269,7 +272,7 @@ class ExecutionPlan:
         shape = (f"{w.context_len} tokens per sequence x {w.concurrency} sequences" if w.kind == "serve" else
                  f"seq {w.seq_len} x micro-batch {w.micro_batch} (= {w.tokens_per_microbatch} tokens/forward), "
                  f"grad-accum {w.grad_accum}, {w.steps} steps"
-                 + (", layer by layer" if w.loop == "layer_major" else ""))
+                 + (", layer by layer" if w.loop == "layer_major" else "") + (", every loss in chunks" if w.loss_in_chunks else ""))
         from .recipe import FEW_UPDATES_TEXT
 
         first = [x for x in self.warnings if x.startswith(FEW_UPDATES_TEXT)]      # before everything else, not at the end

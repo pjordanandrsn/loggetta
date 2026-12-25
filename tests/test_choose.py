@@ -65,11 +65,12 @@ def topo():
 
 
 def one_price_each():
-    """An estimate that takes each price once: it depends on the setup and the work, and layer by layer on the card's size in GiB."""
+    """An estimate that takes each price once: it depends on the setup and the work, its loss in chunks or not, and layer by layer on the
+    card's size in GiB."""
     real, seen = experts4bit.estimate, {}
 
     def estimate(topology, setup, w, card_bytes=None):
-        key = (id(topology), json.dumps(setup, sort_keys=True), w.optimizer, w.loop, *experts4bit.held_at_once(w),
+        key = (id(topology), json.dumps(setup, sort_keys=True), w.optimizer, w.loop, w.loss_in_chunks, *experts4bit.held_at_once(w),
                -(-card_bytes // 2**30) if w.loop == "layer_major" else 0)
         return seen[key] if key in seen else seen.setdefault(key, real(topology, setup, w, card_bytes))
 
@@ -296,19 +297,21 @@ def test_layer_by_layer_without_a_dataset_is_held_to_the_same_rules(topo, layer_
     assert plan(topo, machine(24, 64), w).status == "feasible"
 
 
-def test_a_receipt_of_one_loop_does_not_speak_for_the_other(topo, layer_major):
+def test_a_receipt_of_one_loop_or_loss_does_not_speak_for_the_other(topo, layer_major):
     p = pick(topo, 12, 64)
     assert p.workload.loop == "layer_major"
     seen = {"run_id": "r1", "status": "OK", "model": p.model, "setup": p.selected.setup, "hardware": p.hardware,
-            "measured": {"device_peak_bytes": GiB}, "workload": {"loop": "layer_major", "grad_accum": p.workload.grad_accum,
+            "measured": {"device_peak_bytes": GiB}, "workload": {"loop": "layer_major", "grad_accum": p.workload.grad_accum, "loss_in_chunks": True,
                                                                 "tokens_per_microbatch": p.workload.tokens_per_microbatch}}
     at = [topo.model, p.selected.setup]
     gpu = machine(12, 64).gpus[0]
     assert _observed([seen], *at, p.workload, gpu) is seen
     assert _observed([seen], *at, replace(p.workload, loop="stock"), gpu) is None
     assert _observed([seen], *at, replace(p.workload, grad_accum=2), gpu) is None
-    stock = {**seen, "workload": {k: v for k, v in seen["workload"].items() if k != "loop"}}           # a receipt from before loops were recorded
-    assert _observed([stock], *at, p.workload, gpu) is None and _observed([stock], *at, replace(p.workload, loop="stock"), gpu) is stock
+    assert p.workload.loss_in_chunks and _observed([seen], *at, replace(p.workload, loss_in_chunks=None), gpu) is None
+    stock = {**seen, "workload": {k: v for k, v in seen["workload"].items() if k not in ("loop", "loss_in_chunks")}}      # from before either was recorded
+    assert _observed([stock], *at, p.workload, gpu) is None
+    assert _observed([stock], *at, replace(p.workload, loop="stock", loss_in_chunks=None), gpu) is stock
 
 
 def test_a_dense_model_gets_the_split_that_fits_and_a_refused_one_its_reason():

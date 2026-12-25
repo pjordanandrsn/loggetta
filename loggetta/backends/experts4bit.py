@@ -16,6 +16,7 @@ Running a plan is :func:`executor`: a training plan's setup is built by ``prepar
 """
 from __future__ import annotations
 
+import contextlib
 import inspect
 import itertools
 import os
@@ -592,8 +593,45 @@ def layer_major_refusal(topology) -> str | None:
     return None
 
 
+#: free above PyTorch's own peak on a card of ``planner.SMALL_CARD`` or less: one such card ran out of memory while PyTorch held 1.3 GiB
+#: in blocks that nothing fitted into
+SMALL_CARD_MARGIN = 3 * (1 << 29)
+
+
+def loss_in_chunks_refusal(topology) -> str | None:
+    """Why a run of this model does not take every loss in chunks (:class:`~..plan.Workload`'s ``loss_in_chunks``), or None when it can."""
+    try:
+        from experts4bit_qlora.engines import chunked_lm_loss
+    except ImportError:
+        return "this experts4bit-qlora has no loss in chunks"
+    if not chunked_lm_loss.chunked_lm_loss_by_default():
+        return "E4B_CHUNKED_LM_LOSS is set, and your setting is kept"
+    if topology.architecture not in chunked_lm_loss.SUPPORTED:
+        return f"experts4bit-qlora takes no loss of {topology.architecture or topology.model_type} in chunks"
+    return None
+
+
+@contextlib.contextmanager
+def loss_rule(workload):
+    """Inside, experts4bit-qlora prices and prepares a model by ``workload``'s rule for the loss. It reads that from the environment and
+    in no other way, so the switch is set here and put back. One that the user has set stays."""
+    from experts4bit_qlora.engines.chunked_lm_loss import chunked_lm_loss_by_default
+
+    if not workload.loss_in_chunks or not chunked_lm_loss_by_default():
+        yield
+        return
+    before = os.environ.get("E4B_CHUNKED_LM_LOSS")
+    os.environ["E4B_CHUNKED_LM_LOSS"] = "1"
+    try:
+        yield
+    finally:
+        os.environ.pop("E4B_CHUNKED_LM_LOSS")
+        if before is not None:
+            os.environ["E4B_CHUNKED_LM_LOSS"] = before
+
+
 def ways(topology, parts: int) -> list:
-    """The loops that can run an update in ``parts``. (The loss in pieces is no choice here: experts4bit-qlora takes it by size.)"""
+    """The loops that can run an update in ``parts``."""
     return ["stock"] + (["layer_major"] if parts > 1 and layer_major_refusal(topology) is None else [])
 
 
@@ -685,7 +723,8 @@ def estimate(topology, setup: dict, workload, card_bytes: int | None = None):
         if why is not None:
             return [], (), (why,)
     kinds = held_at_once(workload)
-    prices = [_training_price(topology, setup, workload.optimizer, parts, card_bytes) for parts in kinds]
+    with loss_rule(workload):
+        prices = [_training_price(topology, setup, workload.optimizer, parts, card_bytes) for parts in kinds]
     if refused := next((p for p in prices if p[2]), None):
         return refused
     lines, unmodelled, refusals = prices[0]
@@ -694,7 +733,7 @@ def estimate(topology, setup: dict, workload, card_bytes: int | None = None):
         few = kinds[sizes.index(max(sizes))]
         lines = [*lines, ("the smaller last update, above a full one", "device", more, "heuristic",
                           f"{workload.total_rows % workload.rows_per_update} of {workload.rows_per_update} rows, priced as {' + '.join(map(str, few))} tokens: "
-                          "a small loss is not taken in chunks, and a short part's rows may be padded")]
+                          + ("" if workload.loss_in_chunks else "a small loss is not taken in chunks, and ") + "a short part's rows may be padded")]
     return lines, unmodelled, refusals
 
 
