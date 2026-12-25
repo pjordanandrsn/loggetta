@@ -65,13 +65,13 @@ def topo():
 
 
 def one_price_each():
-    """An estimate that takes each price once: it depends on the setup and the work, not on the machine."""
+    """An estimate that takes each price once: it depends on the setup and the work, and layer by layer on the card's size in GiB."""
     real, seen = experts4bit.estimate, {}
 
-    def estimate(topology, setup, w):
-        key = (id(topology), json.dumps(setup, sort_keys=True), w.tokens_per_microbatch, w.optimizer, w.loop,
-               w.grad_accum if w.loop == "layer_major" else 0)
-        return seen[key] if key in seen else seen.setdefault(key, real(topology, setup, w))
+    def estimate(topology, setup, w, card_bytes=None):
+        key = (id(topology), json.dumps(setup, sort_keys=True), w.optimizer, w.loop, *experts4bit.held_at_once(w),
+               -(-card_bytes // 2**30) if w.loop == "layer_major" else 0)
+        return seen[key] if key in seen else seen.setdefault(key, real(topology, setup, w, card_bytes))
 
     return estimate
 
@@ -367,3 +367,17 @@ if __name__ == "__main__":                       # writes the rows of docs/CHOIC
     lines = [x for x in TABLE.read_text().splitlines() if not (x.startswith("| ") and x[2].isdigit())]
     at = next(i for i, x in enumerate(lines) if x.startswith("|---")) + 1
     TABLE.write_text("\n".join(lines[:at] + table(qwen()) + lines[at:]) + "\n")
+
+
+def test_train_says_what_it_picked_in_a_few_lines(topo, layer_major):
+    p = filed(topo, 12, 64, 2048)
+    text = p.brief()
+    lines = text.splitlines()
+    assert len(lines) <= 20 and "recipe, from the data alone" not in text
+    for said in p.reasons[:p.provenance["choice"]["reasons"]]:                   # every reason for the recipe and the choice, in its words
+        assert any(line.endswith(said.removeprefix("recipe, from the data alone: ")) for line in lines), said
+    assert "an estimate, not a guarantee" in text
+    assert not any(r in text for r in p.reasons[p.provenance["choice"]["reasons"]:])       # the rest is in the whole plan
+    assert "12 GB: experts on host" in text
+    refused = replace(filed(topo, 8, 64, 8192), data_profile=None)
+    assert refused.status == "refused" and refused.brief() == refused.render()             # a refusal is said in full

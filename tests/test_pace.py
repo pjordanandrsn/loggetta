@@ -303,7 +303,7 @@ def test_a_way_that_ran_out_of_memory_teaches_the_planner_no_peak():
 
     w = Workload(seq_len=8, micro_batch=2, grad_accum=2, steps=3)
     seen = {"model": {"model": "org/m"}, "setup": {"r": 8}, "workload": {"tokens_per_microbatch": 16, "loop": "stock"}, "status": "OK",
-            "hardware": {"gpu": {"name": None}}}
+            "hardware": {"gpu": {"name": None}}, "measured": {"device_peak_bytes": 1}}
     for held in (True, False):
         found = _observed([{**seen, "pace": {"chosen_way_held": held}}], "org/m", {"r": 8}, w, None)
         assert (found is not None) == held

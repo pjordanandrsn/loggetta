@@ -42,6 +42,13 @@ jobs:
           python -m pip freeze | grep -i -E "^(experts4bit|grouped-nf4|torch|transformers|bitsandbytes|peft)"
       - name: Test
         run: pytest -q
+      - name: The files to publish build, and the index can show their page
+        if: matrix.lane == 'core'
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build --outdir built .
+          python -m twine check --strict built/*
+          python scripts/check_release.py built --built
       - name: The absmax digest regression must run, not skip (#47)
         if: matrix.lane == 'released backend'
         run: |
@@ -63,7 +70,17 @@ jobs:
           python -m pip install "experts4bit-qlora[train,fast]@git+https://github.com/pjordanandrsn/experts4bit-qlora@main" \
             "grouped-nf4-gemm@git+https://github.com/pjordanandrsn/grouped-nf4-gemm@main"
           python -m pip install -e ".[test]"
-      - name: Test
+      - name: The table on file is what is chosen
         run: |
           pytest -q -rs tests/test_choose.py -k "table_on_file" | tee table.out
           grep -q "1 passed" table.out && ! grep -q -i "skipped" table.out
+      - name: The plan prices what the run does
+        if: always()
+        run: |
+          pytest -q -rs tests/test_plan_and_run.py | tee plan.out
+          grep -q " passed" plan.out && ! grep -q -i "skipped\|failed\|error" plan.out
+      - name: A small card's plan trains with attention in 4 bits
+        if: always()
+        run: |
+          pytest -q -rs tests/test_attention_4bit.py | tee attention.out
+          grep -q "1 passed" attention.out && ! grep -q -i "skipped" attention.out

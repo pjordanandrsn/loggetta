@@ -337,7 +337,7 @@ def main(argv=None) -> int:
         print(p.to_json() if a.json else p.render(verbose=a.verbose))
         return 0 if p.status == "feasible" else 2
 
-    print(p.render())
+    print(p.brief() if a.cmd == "train" else p.render())
     if p.status != "feasible":
         return 2
     from .execution import execute

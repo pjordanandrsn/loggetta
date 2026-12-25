@@ -40,7 +40,7 @@ leaves at least 1 GiB of host memory free (5% if that is more), because the esti
 808 MiB: a margin that rests on three misses. With the experts on the card the host needs far less, so a 16 GB host is allowed there; that is
 an estimate too, and no such machine has run it.
 
-A slow or a fast link between host and card changes the time and not the choice. Experts are either all on the card or all in host memory, so
-a 16 GB card runs the 12 GB plan with more room.
+A slow or a fast link between host and card changes the time and not the choice. Experts are either all on the card or all in host memory: a
+16 or 24 GB card does not use its free room for a part of them.
 
 `tests/test_choose.py` keeps the table true: a change that moves a choice changes this file.

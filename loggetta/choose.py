@@ -87,7 +87,7 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
         n = len(recipe.reasons)
         return replace(best, reasons=(*best.reasons[:n], *said, *best.reasons[n:]),
                        provenance={**best.provenance, "choice": {"tried": tried, "next": _entry(fits[1]) if len(fits) > 1 else None,
-                                                                   "same_model": _same_model(plans, best, rank)}})
+                                                                "reasons": n + len(said), "same_model": _same_model(plans, best, rank)}})
 
     closest = min(plans, key=_smallest)
     refused = lambda reasons, suggestions: replace(  # noqa: E731
@@ -153,7 +153,7 @@ def _same_model(plans, best, rank) -> list:
 
 
 def _at_length(profile, n: int):
-    """``profile`` as if packed at ``n`` tokens, for a price: how many rows that makes does not matter to one update."""
+    """``profile`` as if packed at ``n`` tokens, for a price. How many rows that makes is not known here, so no smaller last update is priced."""
     if profile is None or profile.get("packing_mode") != "isolated":
         return profile
     return {**profile, "packed": {**profile["packed"], "seq_len": n, "rows": 1 << 30}}

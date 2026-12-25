@@ -169,7 +169,7 @@ Keep headroom for it.
 profile: the file changed, or the tokenizer did. Plans made before 0.3 have no profile; they, and the Alpaca
 demonstration, read only the rows the token budget needs, as before.
 
-Without `--adapter-out`, each execution chooses a fresh `OUT/RUN_ID/adapter` directory. The run report is
+Without `--adapter-out`, each execution chooses a fresh `OUT/RUN_ID/adapter` directory: `receipts/RUN_ID/adapter` if you give no `--out`. The run report is
 `OUT/RUN_ID.json`, preserving the existing report-discovery layout. An existing adapter output path is rejected
 before training; it is never overwritten. `execute(plan, out_dir=None)` returns the report to the Python caller
 and defaults the adapter directory to `runs/RUN_ID/adapter`.

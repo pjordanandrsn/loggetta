@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 
 PLAN_SCHEMA = "execution-plan/1"
 GiB = 1 << 30
+LOAD_BOUND_TEXT = "load-time host bound"      # how that warning begins
 
 
 @dataclass(frozen=True)
@@ -239,6 +240,28 @@ class ExecutionPlan:
         return cls(**d)
 
     # ------------------------------------------------------------------------------------------------- rendering
+    def brief(self) -> str:
+        """What was chosen for a run on the user's data, and why, in a few lines. Any other plan, and a refusal, in full."""
+        from .recipe import FEW_UPDATES_TEXT, FROM_THE_DATA
+
+        choice, d, w, g = self.provenance.get("choice"), self.data_profile, self.workload, self.hardware.get("gpu")
+        if self.status != "feasible" or not choice or d is None:
+            return self.render()
+        reasons = self.reasons[:choice["reasons"]]
+        recipe = [r[len(FROM_THE_DATA):] for r in reasons if r.startswith(FROM_THE_DATA)]
+        trained = f"{d['loss_tokens']:,} of them trained" if d.get("loss_mode") == "assistant" else "all trained"
+        c, gib = self.selected, lambda n: f"{n / GiB:.1f}"  # noqa: E731
+        out = [f"WARNING   {x}\n" for x in self.warnings if x.startswith(FEW_UPDATES_TEXT)]
+        out += [f"Model     {self.model.get('model')}",
+                f"Data      {w.data['source']}: {d['rows']:,} examples, {d['tokens']:,} tokens, {trained}"]
+        out += _under("Recipe", [*recipe, f"{w.steps:,} updates; {describe_lr(w)}"])
+        machine = f"{g['name']}, {g['memory_total'] / GiB:.0f} GB" if g and g.get("memory_total") else "this machine"
+        out += _under("Machine", [f"{machine}: {c.label()}", *reasons[len(recipe):]])
+        memory = [f"about {gib(c.device_bytes)} GiB of {gib(self.budget['device'])} on the card, "
+                  f"{gib(c.host_bytes)} of {gib(self.budget['host'])} on the host; an estimate, not a guarantee"]
+        out += _under("Memory", memory + [x for x in self.warnings if x.startswith(LOAD_BOUND_TEXT)])
+        return "\n".join([*out, "", "The whole plan is kept in the run's report, and the `plan` command prints it."])
+
     def render(self, verbose: bool = False) -> str:
         gb = lambda n: f"{n / GiB:6.2f} GiB"  # noqa: E731
         m, w = self.model, self.workload
@@ -317,6 +340,11 @@ class ExecutionPlan:
                 if verbose:
                     out += ["      " + x for x in _lines(a.lines)]
         return "\n".join(out)
+
+
+def _under(name: str, lines) -> list:
+    """Lines under one name in the left column."""
+    return [f"{name if i == 0 else '':10s}{line}" for i, line in enumerate(lines)]
 
 
 def _lines(lines) -> list:

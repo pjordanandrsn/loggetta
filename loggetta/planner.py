@@ -17,7 +17,8 @@ from dataclasses import replace
 
 from . import bands
 from .backends import BACKENDS
-from .plan import Candidate, Constraints, ExecutionPlan, MemoryLine, Workload
+from .plan import LOAD_BOUND_TEXT, Candidate, Constraints, ExecutionPlan, MemoryLine, Workload
+from .recipe import FROM_THE_DATA, few_updates
 from .shareable import match_key as shared_label
 from .shareable import model_label
 
@@ -410,6 +411,7 @@ def _observed(observations, model, setup, workload, gpu):
                 and (workload.loop == "stock" or obs["workload"].get("grad_accum") == workload.grad_accum)
                 and obs.get("hardware", {}).get("gpu", {}).get("name") == (gpu.name if gpu else None)
                 and obs.get("status") in MEASURED_STATUSES and obs.get("status") is not None
+                and obs.get("measured", {}).get("device_peak_bytes")                 # a run on the CPU has none
                 and (obs.get("pace") or {}).get("chosen_way_held", True)):
             return obs
     return None
@@ -572,7 +574,7 @@ def load_bound(host_bytes: int, hardware, checkpoint: dict | None) -> dict | Non
 
 
 def load_bound_warning(lb: dict) -> str:
-    return (f"load-time host bound {lb['bound_bytes'] / GiB:.2f} GiB (the host estimate "
+    return (f"{LOAD_BOUND_TEXT} {lb['bound_bytes'] / GiB:.2f} GiB (the host estimate "
             f"{lb['host_estimate_bytes'] / GiB:.2f} GiB + the checkpoint's {lb['checkpoint_bytes'] / GiB:.2f} GiB on "
             f"disk, which loading maps) exceeds the {lb['available_at_plan_bytes'] / GiB:.2f} GiB this machine had "
             f"available at plan time ({lb['available_at_plan_source']}): the load may page or be OOM-killed. This is "
@@ -594,10 +596,8 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
     gpu = hardware.gpu(constraints.device)
     workload, reasons, warnings, data_refusal = resolve_data(workload, data_profile)
     if recipe is not None:
-        reasons[:0] = [f"recipe, from the data alone: {why}" for why in recipe.reasons]
+        reasons[:0] = [FROM_THE_DATA + why for why in recipe.reasons]
         if data_profile is not None:
-            from .recipe import few_updates
-
             isolated = data_profile.get("packing_mode") == "isolated"
             few = few_updates(workload, *((data_profile["packed"]["rows"], 1) if isolated else (data_profile["tokens"], workload.seq_len)))
             warnings[:0] = [few] if few else []
@@ -738,7 +738,7 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
         learned_cache = {}
 
         def price(setup):
-            raw, unmodelled, refusals = b.estimate(topology, setup, workload)
+            raw, unmodelled, refusals = b.estimate(topology, setup, workload, gpu.memory_total.value)
             raw = list(raw) + [(x.name, x.where, x.bytes, x.basis, x.detail) for x in data_lines]
             # matched against receipts as they are read (defaults filled): a backend release whose setup lacks a key
             # field ran with its default too, so the candidate reads the same way
@@ -854,7 +854,7 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
         why = [f"{closest.label()}: " + "; ".join(closest.rejected)]
         if not valid:
             why = sorted({r for c in infeasible for r in c.rejected})
-        suggestions = _suggest(topology, workload, constraints, budget, closest, usable, statuses, dev_over, host_over,
+        suggestions = _suggest(topology, workload, constraints, budget, closest, usable, statuses, dev_over, host_over, gpu.memory_total.value,
                                own_fracs.get(closest.backend, reserve_frac))
         return ExecutionPlan(status="refused", selected=None, alternatives=tuple(infeasible), reasons=tuple(reasons),
                              warnings=tuple(warnings), performance=perf,
@@ -909,7 +909,7 @@ def loop_refusal(backends, topology, rows: int) -> str:
                                                                         "row(s) runs in one")
 
 
-def _suggest(topology, workload, constraints, budget, closest, backends, statuses, dev_over, host_over,
+def _suggest(topology, workload, constraints, budget, closest, backends, statuses, dev_over, host_over, card_bytes,
              reserve_frac=DEFAULT_RESERVE_FRAC):
     if workload.kind == "serve":
         return _suggest_serve(topology, workload, budget, closest, backends, dev_over, reserve_frac)
@@ -929,7 +929,7 @@ def _suggest(topology, workload, constraints, budget, closest, backends, statuse
     for b in backends:
         for words, setup in getattr(b, "relaxed_candidates", lambda *a: [])(topology, workload, constraints,
                                                                             statuses[b.NAME]):
-            raw, _, refusals = b.estimate(topology, setup, workload)
+            raw, _, refusals = b.estimate(topology, setup, workload, card_bytes)
             dev = int((1 + reserve_frac) * sum(r[2] for r in raw if r[1] == "device")) + sum(x.bytes for x in dev_over)
             host = sum(r[2] for r in raw if r[1] == "host") + sum(x.bytes for x in host_over)
             margin = max(budget["headroom"], getattr(b, "minimum_headroom", lambda *a: 0)(setup, dev))
@@ -946,7 +946,7 @@ def _suggest(topology, workload, constraints, budget, closest, backends, statuse
         while t > 16:
             t //= 2
             w = Workload(**{**workload.__dict__, "seq_len": t, "micro_batch": 1, "rows": None})
-            raw, _, refusals = b.estimate(topology, closest.setup, w)
+            raw, _, refusals = b.estimate(topology, closest.setup, w, card_bytes)
             dev = int((1 + reserve_frac) * sum(r[2] for r in raw if r[1] == "device")) + sum(x.bytes for x in dev_over)
             if not refusals and dev + budget["headroom"] <= budget["device"]:
                 out.append(f"reduce tokens per micro-batch to {t} (seq x micro-batch) with the same setup")

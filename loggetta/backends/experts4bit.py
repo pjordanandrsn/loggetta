@@ -583,7 +583,7 @@ def layer_major_refusal(topology) -> str | None:
         return "this experts4bit-qlora has no layer-major step"
     if "position_ids" not in getattr(layer_major, "BATCH_KEYS", ()):
         return "this experts4bit-qlora's layer-major step ignores where packed examples begin"
-    if "layer_major_microbatches" not in inspect.signature(estimate_qlora_footprint).parameters:
+    if not {"layer_major_microbatches", "card_bytes"} <= set(inspect.signature(estimate_qlora_footprint).parameters):
         return "this experts4bit-qlora cannot price a layer-major step"
     if topology.architecture not in layer_major.SUPPORTED:
         return f"experts4bit-qlora's layer-major step does not support {topology.architecture or topology.model_type}"
@@ -643,36 +643,82 @@ def estimate_env() -> dict | None:
     return dict(accessor())
 
 
-def estimate(topology, setup: dict, workload):
-    """``(lines, unmodelled, refusals)`` for one setup; ``lines`` are ``(name, where, bytes, basis, detail)`` tuples."""
+def optimizer_copy_bytes(topology, setup) -> int:
+    """The most that torch's AdamW copies at once in this backend's training loop: its largest parameter group (``experts4bit_train.in_groups``),
+    which is a full one or a single tensor above the limit. Only the experts' adapters have tensors that large. ``setup``: a ``QLoRASetup``."""
+    from .experts4bit_train import UPDATE_BYTES
+
+    def bytes_of(dtype):
+        return 4 if dtype == "fp32" else 2
+
+    r, attn = setup.r, topology.attention
+    tensors = [st.n_experts * r * n * bytes_of(setup.adapter_dtype) for st in topology.expert_stacks if setup.train_experts
+               for n in (st.hidden, _first_out(st), st.intermediate, st.hidden)]
+    small = r * attn.in_plus_out * bytes_of(setup.attention_adapter_dtype or setup.adapter_dtype) if setup.train_attention and attn else 0
+    return min(sum(tensors) + small, max(UPDATE_BYTES, *tensors, 0))
+
+
+def held_at_once(workload) -> list:
+    """What a run holds for one backward, as the tokens of its parts, each kind once and a full update's first: the stock loop one part at a time,
+    layer by layer a whole update. The run's last update may hold fewer rows. It can need more than a full one: a small loss is not taken
+    in chunks, and grouped-nf4-gemm pads a short part's rows (both by their size). An update left with one part goes through the stock loop whatever
+    the workload's loop is (``experts4bit_train.train_update``), so a kind of one part is always priced as that."""
+    m, rest = workload.micro_batch, workload.total_rows % workload.rows_per_update
+    full = (workload.tokens_per_microbatch,) * workload.grad_accum
+    last = tuple(min(m, rest - i) * workload.seq_len for i in range(0, rest, m))
+    kinds = [full, last] if workload.loop == "layer_major" else [(t,) for t in (*full, *last)]
+    return [k for k in dict.fromkeys(kinds) if k]
+
+
+def estimate(topology, setup: dict, workload, card_bytes: int | None = None):
+    """``(lines, unmodelled, refusals)`` for one setup; ``lines`` are ``(name, where, bytes, basis, detail)`` tuples. ``card_bytes`` is the card's
+    whole memory, not what is free on it: by that experts4bit-qlora decides which losses a layer-major update takes in chunks."""
     if workload.kind == "serve":
         from experts4bit_qlora.serve_recipe import ServeSetup, estimate_serve_footprint
 
         fp = estimate_serve_footprint(topology, _serve_setup(ServeSetup, resolve(topology, setup, workload)))
         return [(i.name, i.where, i.bytes, i.basis, i.detail) for i in fp.items], fp.unmodelled, fp.refusals
-    from experts4bit_qlora.recipe import QLoRASetup, estimate_qlora_footprint
-
-    parts = {}
     if workload.loop == "layer_major":
         why = layer_major_refusal(topology)
         if why is None and setup["expert_residency"] == "device":
             why = "layer by layer refuses experts on the card: there are no copies to save"
         if why is not None:
             return [], (), (why,)
-        parts = {"layer_major_microbatches": workload.grad_accum}
+    kinds = held_at_once(workload)
+    prices = [_training_price(topology, setup, workload.optimizer, parts, card_bytes) for parts in kinds]
+    if refused := next((p for p in prices if p[2]), None):
+        return refused
+    lines, unmodelled, refusals = prices[0]
+    sizes = [sum(ln[2] for ln in p[0] if ln[1] == "device") for p in prices]
+    if (more := max(sizes) - sizes[0]) > 0:
+        few = kinds[sizes.index(max(sizes))]
+        lines = [*lines, ("the smaller last update, above a full one", "device", more, "heuristic",
+                          f"{workload.total_rows % workload.rows_per_update} of {workload.rows_per_update} rows, priced as {' + '.join(map(str, few))} tokens: "
+                          "a small loss is not taken in chunks, and a short part's rows may be padded")]
+    return lines, unmodelled, refusals
+
+
+def _training_price(topology, setup: dict, optimizer: str, parts: tuple, card_bytes) -> tuple:
+    """:func:`estimate` for one backward over ``parts``, the tokens of each: one through the stock loop, or several layer by layer
+    (:func:`held_at_once`)."""
+    from experts4bit_qlora.recipe import QLoRASetup, estimate_qlora_footprint
     import torch
 
+    full, more = QLoRASetup(**setup), {}
+    if optimizer == "adamw" and "optimizer_copy_bytes" in inspect.signature(estimate_qlora_footprint).parameters:
+        more["optimizer_copy_bytes"] = optimizer_copy_bytes(topology, full)
+    if len(parts) > 1:
+        more.update(layer_major_microbatches=list(parts), card_bytes=card_bytes)
     with torch.device("meta"):        # it builds the adapters to size them; without this they are real, take seconds and draw random numbers
-        fp = estimate_qlora_footprint(topology, QLoRASetup(**setup), tokens_per_microbatch=workload.tokens_per_microbatch,
-                                      optimizer=workload.optimizer, **parts)
+        fp = estimate_qlora_footprint(topology, full, tokens_per_microbatch=max(parts), optimizer=optimizer, **more)
     lines = [(i.name, i.where, i.bytes, i.basis, i.detail) for i in fp.items]
-    unmodelled = fp.unmodelled
+    unmodelled = tuple(u for u in fp.unmodelled if not u.startswith("a layer-major step with micro-batches shorter"))    # priced: held_at_once
     if not fp.refusals and setup.get("expert_kernel") == "grouped_nf4":
         if not e4b_prices_gnf4_backward():
-            line = _gnf4_backward_line(topology, setup, workload.tokens_per_microbatch, lines)
+            line = _gnf4_backward_line(topology, setup, max(parts), lines)
             if line is not None:
                 lines.append(line)
-        unmodelled = tuple(unmodelled) + GNF4_UNMODELLED
+        unmodelled += GNF4_UNMODELLED
     return lines, unmodelled, fp.refusals
 
 
