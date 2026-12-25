@@ -305,6 +305,27 @@ def train_update(model, rows, micro_batch: int, blocks, masks=None, positions=No
     return acc
 
 
+#: the most bytes of adapters that torch's AdamW updates at once, unless one tensor is larger: about a layer of a 30B MoE
+UPDATE_BYTES = 64 << 20
+
+
+def in_groups(params, most: int | None = None) -> list:
+    """``params``, in their order, as parameter groups of at most ``most`` bytes (:data:`UPDATE_BYTES`) for torch's AdamW.
+
+    On a card it updates a whole group at once and makes a copy as large as the group to do so. In one group that is a copy of all
+    adapters, in the optimizer step, where running out of memory leaves some weights changed and others not. The update of each
+    tensor is the same, bit for bit. bitsandbytes' 8-bit AdamW goes one tensor at a time and needs none of this."""
+    most = UPDATE_BYTES if most is None else most
+    groups, size = [], 0
+    for p in params:
+        if not groups or size + p.nbytes > most:
+            groups.append({"params": []})
+            size = 0
+        groups[-1]["params"].append(p)
+        size += p.nbytes
+    return groups
+
+
 def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=0, warmup=2, log=print,
                prepared_data=None, device="cuda", frozen_digest=None, frozen_kind="expert", pace=None) -> dict:
     """The measured loop, shared by every arm that must be comparable: fixed-shape packed blocks, configurable AdamW learning rate,
@@ -338,7 +359,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
 
         opt = bnb.optim.AdamW8bit(trainable, lr=w.learning_rate, weight_decay=WEIGHT_DECAY)
     else:
-        opt = torch.optim.AdamW(trainable, lr=w.learning_rate, weight_decay=WEIGHT_DECAY)
+        opt = torch.optim.AdamW(in_groups(trainable), lr=w.learning_rate, weight_decay=WEIGHT_DECAY)
     from ..schedule import describe as describe_lr, learning_rates
 
     lrs = learning_rates(w)
