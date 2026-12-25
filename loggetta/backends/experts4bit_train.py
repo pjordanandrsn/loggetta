@@ -12,6 +12,8 @@ attribute and buffer names of ``ExpertsNbit`` and of the offload handles' host h
 """
 from __future__ import annotations
 
+import contextlib
+import gc
 import hashlib
 import math
 import statistics
@@ -103,11 +105,12 @@ TRAINED_STATUSES = ("OK", "UNMEASURED")
 
 
 def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | None = None,
-        run_id: str | None = None, device: str = "cuda") -> dict:
+        run_id: str | None = None, device: str = "cuda", started: float | None = None, hours: float | None = None) -> dict:
     """Prepare user data, build the selected setup, train, then export reusable native adapters.
 
     ``device="cpu"`` runs the same path without a card, for tests: no link or device peak is measured, and the receipt
-    has None for them. No command offers it.
+    has None for them. No command offers it. ``started`` (the command's own start) and ``hours`` (the user's limit) are for
+    the forecast of a run whose way was chosen (:mod:`..pace`).
 
     Data validation/tokenization precedes model loading. Adapter export happens after training measurement, so
     save-time allocations do not change the meaning of historical training peaks and step timings.
@@ -118,6 +121,7 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
 
     from ..data import TrainingData, prepare_data
     from ..measure import DriverMemorySampler, proc_status
+    from ..pace import Way
     from .experts4bit_adapters import V2Unavailable, adapter_schema, save_adapter, v2_preflight, validate_target
 
     target = validate_target(adapter_dir) if adapter_dir is not None else None
@@ -164,7 +168,8 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
             before = loss_branch_counters()
             out = train_loop(prep.model, prep.trainable, plan.model["model"], plan.workload, smi, meas,
                              revision=plan.model.get("revision"), seed=seed, warmup=warmup, log=log,
-                             prepared_data=prepared, device=device)
+                             prepared_data=prepared, device=device,
+                             pace={"ways": Way.from_plan(plan), "started": started, "hours": hours})
         out["engaged"] = dict(prep.report)
         if before is not None:
             out["engaged"]["chunked_lm_loss"] = loss_branch(prep.model, before, loss_branch_counters())
@@ -301,9 +306,10 @@ def train_update(model, rows, micro_batch: int, blocks, masks=None, positions=No
 
 
 def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=0, warmup=2, log=print,
-               prepared_data=None, device="cuda", frozen_digest=None, frozen_kind="expert") -> dict:
+               prepared_data=None, device="cuda", frozen_digest=None, frozen_kind="expert", pace=None) -> dict:
     """The measured loop, shared by every arm that must be comparable: fixed-shape packed blocks, configurable AdamW learning rate,
-    gradient accumulation, clip 1.0. Fills ``meas`` and returns the correctness record."""
+    gradient accumulation, clip 1.0. Fills ``meas`` and returns the correctness record. ``pace`` holds the ways a chosen plan may
+    run an update in (:class:`..pace.Runner`'s ``ways``, ``started``, ``hours``); without any, every update runs as ``w`` says."""
     import torch
     from transformers import AutoTokenizer
 
@@ -347,32 +353,49 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     # isolated packing: positions restart at 0 for each example; transformers then masks attention per example, but
     # only when no KV cache exists, so the call says use_cache=False rather than trusting the model's config
     positions = getattr(prepared_data, "positions", None) if prepared_data is not None else None
-    losses, step_s, skipped = [], [], 0
+    losses, step_s, skipped, step = [], [], 0, 0
+
+    def update(at: int, way):
+        """Update ``at`` up to its optimizer step: clipping is part of it, so memory that runs out there leaves the weights alone too."""
+        try:
+            loss = train_update(model, w.update_rows(at), way.micro_batch, blocks, masks, positions, device, way.loop)
+        except NonFiniteLoss:
+            raise NonFiniteLoss(f"non-finite loss at step {at + 1}; training stopped before an optimizer update" if at == step else
+                                f"non-finite loss on the rows of step {at + 1}, tried ahead of their turn; training stopped after "
+                                f"step {step + 1}") from None
+        if loss is not None:
+            torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP, error_if_nonfinite=True)
+        return loss
+
+    runner = _runner(update, opt, w, masks, positions, device, log, **pace) if pace and pace["ways"] else None
     for step in range(w.steps):
         sync()
         ts = time.time()
         opt.zero_grad(set_to_none=True)
-        try:
-            acc = train_update(model, w.update_rows(step), w.micro_batch, blocks, masks, positions, device, w.loop)
-        except NonFiniteLoss:
-            raise ValueError(f"non-finite loss at step {step + 1}; training stopped before an optimizer update") from None
+        acc = update(step, w) if runner is None else runner.update(step)
         if acc is None:                                      # nothing in this step trains: no update
             skipped += 1
             continue
-        torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP, error_if_nonfinite=True)
         for group in opt.param_groups:
             group["lr"] = lrs[step]
-        opt.step()
+        with contextlib.nullcontext() if runner is None else _whole_step(step):
+            opt.step()
         sync()
         step_s.append(time.time() - ts)
         losses.append(acc)
         if step == 0 or (step + 1) % 5 == 0 or step + 1 == w.steps:
             log(f"  step {step + 1}/{w.steps}  loss {acc:.4f}  {step_s[-1]:.2f}s  "
                 f"peak {(torch.cuda.max_memory_allocated() / GiB if is_cuda else 0):.2f} GiB", flush=True)
+        if runner is not None:
+            runner.finished(step, step_s[-1])
     if not losses:
         raise ValueError("no optimizer step had a token to train on under the loss mask")
-    meas.update(device_peak_bytes=torch.cuda.max_memory_allocated() if is_cuda else None,
-                device_reserved_peak_bytes=torch.cuda.max_memory_reserved() if is_cuda else None)
+    record = None if runner is None else runner.record()
+    if runner is None or not is_cuda:
+        planned = top = (torch.cuda.max_memory_allocated(), torch.cuda.max_memory_reserved()) if is_cuda else (None, None)
+    else:                                                 # the plan priced one way: its own peak is what checks the estimate
+        planned, top = runner.peaks[runner.ways[0]], tuple(map(max, *runner.peaks.values(), (0, 0)))
+    meas.update(device_peak_bytes=planned[0], device_reserved_peak_bytes=planned[1])
     time.sleep(2 * smi.interval)                          # let the sampler see the end state
     meas["driver_process_peak_bytes"] = smi.peak or None
     meas["driver_samples"] = smi.samples
@@ -381,7 +404,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
         meas["driver_unmeasured"] = unmeasured
     meas["driver_peak_before_training_bytes"] = smi_floor or None
     if smi.peak and is_cuda:
-        meas["cuda_context_bytes"] = smi.peak - meas["device_reserved_peak_bytes"]
+        meas["cuda_context_bytes"] = smi.peak - top[1]
     meas["host_peak_bytes"] = proc_status().get("VmHWM")
     meas["host_anon_peak_bytes"] = smi.anon_peak or None
     meas["host_shmem_peak_bytes"] = smi.shmem_peak or None
@@ -410,4 +433,61 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     }
     ok = correctness["all_finite"] and correctness[f"frozen_{frozen_kind}_bytes_unchanged"] and correctness["adapters_moved"]
     status = run_status(ok, meas)
-    return {"measured": meas, "correctness": correctness, "data": data_info, "status": status}
+    return {"measured": meas, "correctness": correctness, "data": data_info, "status": status,
+            **({} if record is None else {"pace": record})}
+
+
+@contextlib.contextmanager
+def _whole_step(step: int):
+    """An optimizer step that runs out of memory may have changed some weights and not others: the run cannot go on from it."""
+    from ..pace import OutOfMemory, out_of_memory, text_of
+
+    try:
+        yield
+    except RuntimeError as error:
+        if not out_of_memory(error):
+            raise
+        raise OutOfMemory(f"out of memory inside the optimizer step of update {step + 1}: some weights have changed and others "
+                          f"have not, so the run stops. The error: {text_of(error)}") from None
+
+
+def _runner(update, opt, w, masks, positions, device, log, *, ways, **k):
+    """The :class:`..pace.Runner` that runs this loop's ``update(step, way)``; ``k`` are its own settings."""
+    import torch
+
+    from ..pace import Rows, Runner
+
+    is_cuda = torch.device(device).type == "cuda"
+
+    def clear(everything: bool) -> None:
+        opt.zero_grad(set_to_none=True)
+        if everything:                                       # what a failed update left: cycles, then the blocks they held
+            gc.collect()
+            if is_cuda:
+                torch.cuda.empty_cache()
+
+    def random():
+        cpu, card = torch.get_rng_state(), torch.cuda.get_rng_state() if is_cuda else None
+
+        def put_back() -> None:
+            torch.set_rng_state(cpu)
+            if card is not None:
+                torch.cuda.set_rng_state(card)
+
+        return put_back
+
+    def peak():
+        if not is_cuda:
+            return None
+        now = torch.cuda.max_memory_allocated(), torch.cuda.max_memory_reserved()
+        torch.cuda.empty_cache()                             # or the next way's reserved peak would hold this one's blocks
+        torch.cuda.reset_peak_memory_stats()
+        return now
+
+    try:
+        from experts4bit_qlora.engines.layer_major import LayerMajorDriftError, LayerMajorNotReproducibleError
+
+        k["refusals"] = NotImplementedError, LayerMajorDriftError, LayerMajorNotReproducibleError
+    except ImportError:                                      # no layer-major step here, so none that refuses
+        pass
+    return Runner(ways, Rows(w, masks, positions), update, clear=clear, random=random, peak=peak, log=log, **k)

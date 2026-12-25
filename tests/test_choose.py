@@ -13,6 +13,7 @@ from loggetta.backends import experts4bit
 from loggetta.choose import choose
 from loggetta.data import TrainingData
 from loggetta.hardware import Fact
+from loggetta.pace import Way
 from loggetta.plan import GiB, ExecutionPlan, Workload
 from loggetta.planner import _observed, plan
 from loggetta.recipe import freeze_recipe
@@ -207,6 +208,9 @@ def test_the_choice_says_what_it_picked_and_why(topo, layer_major):
     assert float(needs[1]) > 16                                             # the experts alone are 15 GiB
     choice = p.provenance["choice"]
     assert any(t["fits"] for t in choice["tried"]) and choice["next"]["fits"]
+    first, *others = Way.from_plan(p)                                       # what a run may change to with this model loaded
+    assert (first.micro_batch, first.grad_accum, first.loop, first.device_bytes) == (1, 4, "layer_major", p.selected.device_bytes)
+    assert any(x.device_bytes < first.device_bytes and x.loop == "stock" for x in others) and len({first, *others}) == len(others) + 1
     assert ExecutionPlan.from_dict(json.loads(p.to_json())).to_json() == p.to_json()
 
 
@@ -215,7 +219,7 @@ def test_a_row_that_does_not_fit_is_refused_with_lengths_that_do(topo):
     p = pick(topo, 8, 32, row=8192)
     assert p.status == "refused"
     first, second = p.refusal["reasons"][:2]
-    assert first.startswith("3 of 4,000 examples are longer than ") and "row 7 (8,192 tokens)" in first and "this machine holds rows of" in first
+    assert first.startswith("3 of 4,000 examples are longer than ") and "row 7 (8,192 tokens)" in first and "this machine holds rows of" in first and "and no longer usual length" in first
     assert "no way to run an update of 1 row(s) of 8,192 tokens fits" in second
     every = [pick(topo, 80, 128, row=8192, micro_batch=1, constraints=Constraints(fixed={"expert_residency": r, "attn_4bit": True}))
              for r in ("host", "device")]
@@ -246,7 +250,7 @@ def test_a_setting_that_stands_in_the_way_is_named(topo, layer_major, card, own,
     p = pick(topo, card, 64, row=2048, **own)
     free = pick(topo, card, 64, row=2048)
     said = " ".join([*(p.refusal or {}).get("reasons", ()), *(p.refusal or {}).get("suggestions", ())])
-    assert p.status == "refused" and ((f"with {typed}" in said and f"leave out {typed}: then rows of up to {room:,} tokens fit" in said)
+    assert p.status == "refused" and ((f"with {typed}" in said and f"leave out {typed}: then rows of {room:,} tokens fit" in said)
                                       if typed else "leave out" not in said)
     assert (free.status == "feasible") == (room == 2048)
 

@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import time
 
 GiB = 1 << 30
 
@@ -198,6 +199,7 @@ EXIT_HELP = ("exit codes (execute, train): 0 trained and checked; 4 trained, but
 def main(argv=None) -> int:
     from .measure import provenance
 
+    began = time.time()
     prov = {**provenance(), "taken": "at process start, before the measured code was imported"}
     ap = argparse.ArgumentParser(description="Turn a workload, this machine and constraints into an inspectable "
                                              "execution plan; execute it through its backend; keep the receipt.",
@@ -232,6 +234,9 @@ def main(argv=None) -> int:
     _common(pt)
     pt.add_argument("--out", default="receipts", help="receipt directory")
     pt.add_argument("--adapter-out", help="fresh adapter directory (default: OUT/RUN_ID/adapter)")
+    for x in (pe, pt):
+        x.add_argument("--hours", type=float, help="how long a run with --dataset may take: the forecast, made in its first minutes, "
+                       "says when it is longer. Nothing is stopped or changed")
     a = ap.parse_args(argv)
 
     if a.cmd == "inspect" and a.adapter:
@@ -300,6 +305,7 @@ def main(argv=None) -> int:
     if p.status != "feasible":
         return 2
     from .execution import PlanNotExecutable, execute, summarize
+    from .pace import OutOfMemory
 
     print(f"\nExecuting the selected plan through backend {p.selected.backend}...")
     try:
@@ -307,11 +313,15 @@ def main(argv=None) -> int:
         if p.workload.kind == "serve":
             inputs = {k: getattr(a, k) for k in ("arena", "calib", "prompt_tokens", "new_tokens")
                       if getattr(a, k, None) is not None}
+        elif (p.provenance or {}).get("choice"):                 # the run's own start and limit, for its forecast
+            inputs = {"started": began, "hours": a.hours}
+        elif a.hours:
+            raise ValueError("--hours needs a run planned from --dataset: only that one measures itself and makes a forecast")
         receipt = execute(p, out_dir=a.out, adapter_dir=a.adapter_out, seed=a.seed, prov=prov, inputs=inputs)
     except PlanNotExecutable as e:
         print(f"not executable: {e}", file=sys.stderr)
         return 2
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, OutOfMemory) as e:
         print(f"execution failed: {e}", file=sys.stderr)
         return 1
     print("\n" + summarize(receipt))

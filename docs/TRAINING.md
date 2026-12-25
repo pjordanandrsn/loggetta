@@ -36,6 +36,30 @@ update itself, use `--rows-per-update` or `--grad-accum`.
 model, or all layers of a dense one. The adapters then learn on slightly different weights. The plan says when it does this, and
 `--fix attn_4bit=false` (dense: `--fix base=bf16`) forbids it. Rank, scaling and targets never depend on the machine.
 
+**While it runs.** The first updates are also the measurement, so nothing is computed twice for it except the short check below:
+
+1. Update 1 runs. Then every other kind of row in your data (one example, several, the smaller last update) is tried once without
+   changing a weight, so that rows that do not fit show in minutes and not after hours. The check is skipped where it would cost more
+   than one update in twenty.
+2. The next updates are timed. In a run of 100 updates or more, the next way in line gets four updates too, and is kept only if it is at
+   least 5% faster. If it runs out of memory, or refuses the model, the run says so and goes back.
+3. The run prints its forecast, from the start of the command to the last update; writing the adapter is not counted yet. If you gave
+   `--hours`, it says when the forecast is longer. It does not stop. A run of fewer than four updates gets no forecast and no such warning.
+
+If memory runs out in an update, that update is dropped and done again, whole, in a way that needs less, and the output says so. The run
+then times the new way and prints a new forecast. If no such way is left, it stops and names what it tried. It also stops when memory runs
+out inside the optimizer step, because some weights may already have changed.
+
+The layer-by-layer way checks itself against the usual one before it trains. If that check fails, the run says so and does the same
+update in the usual way. It stops instead if you typed `--loop layer-major`, or if no usual way fits. Any other error, such as a loss that
+is not a number, stops the run.
+
+A model with dropout of its own draws other random numbers when its updates are split another way. Its rows and updates stay the same, but
+its weights can end up clearly different.
+
+Two runs of one command may settle on different ways when two are close, and then differ by rounding. `--micro-batch` and `--loop`
+together fix the way: then nothing is tried, and nothing smaller is used when memory runs out. The receipt lists each way with its updates.
+
 A small file gives few updates. Below 50 the plan starts with a warning and the `--epochs` that reaches 50. Fifty is a rule of thumb,
 not a measured limit.
 

@@ -409,7 +409,8 @@ def _observed(observations, model, setup, workload, gpu):
                 and obs.get("workload", {}).get("loop", "stock") == workload.loop
                 and (workload.loop == "stock" or obs["workload"].get("grad_accum") == workload.grad_accum)
                 and obs.get("hardware", {}).get("gpu", {}).get("name") == (gpu.name if gpu else None)
-                and obs.get("status") in MEASURED_STATUSES and obs.get("status") is not None):
+                and obs.get("status") in MEASURED_STATUSES and obs.get("status") is not None
+                and (obs.get("pace") or {}).get("chosen_way_held", True)):
             return obs
     return None
 

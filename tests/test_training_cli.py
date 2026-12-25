@@ -98,6 +98,21 @@ def test_cli_execute_forwards_output_without_replanning(monkeypatch, tmp_path):
     assert seen["adapter_dir"] == str(tmp_path / "adapter") and seen["seed"] == 17
 
 
+def test_cli_hands_the_time_limit_to_a_chosen_run_only(monkeypatch, tmp_path, capsys):
+    from loggetta import execution
+
+    asked, saved = [], tmp_path / "plan.json"
+    monkeypatch.setattr(execution, "execute", lambda p, **k: asked.append(k["inputs"]) or {"run_id": "run", "status": "OK"})
+    monkeypatch.setattr(execution, "summarize", lambda r: "saved")
+    plan = a_plan()
+    saved.write_text(replace(plan, provenance={**plan.provenance, "choice": {"tried": []}}).to_json())
+    assert main(["execute", str(saved), "--hours", "8"]) == 0
+    assert asked[0]["hours"] == 8 and asked[0]["started"] > 0
+    saved.write_text(plan.to_json())
+    assert main(["execute", str(saved), "--hours", "8"]) == 1 and len(asked) == 1
+    assert "--hours needs a run planned from --dataset" in capsys.readouterr().err
+
+
 def test_a_plan_keeps_its_seed_and_refuses_another(monkeypatch, tmp_path):
     from loggetta.execution import PlanNotExecutable
     seen = {}
