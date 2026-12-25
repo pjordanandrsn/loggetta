@@ -40,8 +40,8 @@ runs, and the run says how long it will take.
   holds every such failure. In the optimizer's own step the run goes back to its last save; without saves it ends.
 - **The layer-by-layer way checks itself.** If it refuses a model, the usual way takes over, unless you typed `--loop layer-major` or no
   usual way fits; then the run stops and says so.
-- **A run that would leave adapters untrained stops.** After the first update, any trained adapter that is still all zero ends the run with its
-  name. Until now such a run ended with OK.
+- **A run that would leave adapters untrained stops.** An adapter that is still all zero after the first update that could train it ends
+  the run with its name. Until now such a run ended with OK.
 - **A refusal says what is wrong**, also when it is not memory: settings that exclude each other, a time per step no way reaches, or free
   memory that could not be read. It offers a row length only if that fits with your settings.
 - **Plans show what held-out runs observed** for the same model, card and placement, as a range of measured over estimated. It is not a

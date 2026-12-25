@@ -453,7 +453,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
         digest_before, b_norm_before = at.start["digest"], at.start["b_norm"]
         if pace and pace["ways"]:
             pace = {**pace, **saves.pace(pace["ways"])}
-    began, looked = at.updates, False
+    began, looked, waiting = at.updates, False, QUERY_KEY
     model.train()
     sync()
     if is_cuda:
@@ -509,9 +509,11 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
             at.updates = step + 1
             at.step_seconds.append(time.time() - ts)
             at.losses.append(acc)
-            if not looked and lrs[step] > 0:                 # a warm-up may begin at 0, and then nothing has moved yet
-                looked = True
-                every_adapter_moved(model, step)
+            if waiting and lrs[step] > 0:                    # a warm-up may begin at 0, and then nothing has moved yet
+                waiting = () if trains_query_and_key(w.update_rows(step), blocks, masks, positions) else QUERY_KEY
+                if not looked or not waiting:
+                    looked = True
+                    every_adapter_moved(model, step, waiting)
             if step == began or (step + 1) % 5 == 0 or step + 1 == w.steps:
                 log(f"  step {step + 1}/{w.steps}  loss {acc:.4f}  {at.step_seconds[-1]:.2f}s  "
                     f"peak {(torch.cuda.max_memory_allocated() / GiB if is_cuda else 0):.2f} GiB", flush=True)
@@ -575,14 +577,36 @@ class UntrainedAdapters(ValueError):
     pass
 
 
-def every_adapter_moved(model, step: int) -> None:
-    """Every trained ``lora_B`` starts at zero, and the first update with a learning rate changes it. One that is still all zero gets no
-    gradient: the run would end well and leave a part of the model untrained."""
+#: the projections whose adapters may rightly get no gradient (:func:`trains_query_and_key`)
+QUERY_KEY = ("q_proj", "k_proj")
+
+
+def trains_query_and_key(rows, blocks, masks=None, positions=None) -> bool:
+    """Whether an update over ``rows`` surely has something to teach the adapters of query and key. They learn from how attention is shared
+    out between earlier tokens. A prediction that sees one token, or equal ones, has nothing to share out, and their gradient is rightly
+    zero. So one trained token must have two different ones right before it, in its own example (``positions``). That is cautious: it also
+    passes over a token whose last two are equal while an earlier one differs, and the check waits for the next update."""
+    import numpy as np
+
+    at = slice(rows[0], rows[-1] + 1)
+    ids = np.asarray(blocks[at])
+    seen = ids[:, 1:-1] != ids[:, :-2]                       # column i: what the token in column i + 2 sees right before it
+    if positions is not None:
+        seen = seen & (np.asarray(positions[at])[:, 2:] >= 2)
+    if masks is not None:
+        seen = seen & (np.asarray(masks[at])[:, 2:] != 0)
+    return bool(seen.any())
+
+
+def every_adapter_moved(model, step: int, waiting=()) -> None:
+    """Every trained ``lora_B`` starts at zero, and the first update with a learning rate changes it; ``waiting`` names the projections it
+    may have had nothing to teach. One that is still all zero gets no gradient: the run would end well and leave a part of the model
+    untrained. A layer's experts share one tensor, so an expert that no token has reached yet does not count."""
     import torch
 
     trained = [(n, p) for n, p in model.named_parameters() if p.requires_grad and "lora_B" in n]
     moved = torch.stack([p.detach().any() for _, p in trained]).tolist() if trained else []
-    still = [n for (n, _), ok in zip(trained, moved) if not ok]
+    still = [n for (n, _), ok in zip(trained, moved) if not ok and not set(waiting) & set(n.split("."))]
     if still:
         raise UntrainedAdapters(
             f"after update {step + 1}, {len(still)} of {len(trained)} trained adapters are still all zero: {', '.join(still[:3])}"

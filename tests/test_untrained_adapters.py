@@ -1,4 +1,4 @@
-"""A run whose adapters do not all train stops after its first update and names them, instead of ending with OK."""
+"""A run whose adapters do not all train stops after the first update that could train them and names them, instead of ending with OK."""
 import functools
 import json
 
@@ -19,8 +19,13 @@ STILL = "trained adapters are still all zero"
 
 
 @pytest.fixture
-def train(tmp_path, monkeypatch, capsys):
-    base = tiny(tmp_path, layers=4)
+def experts():
+    return 4
+
+
+@pytest.fixture
+def train(tmp_path, experts, monkeypatch, capsys):
+    base = tiny(tmp_path, experts=experts, layers=4)
     monkeypatch.setattr(hardware, "probe", lambda **kw: hw())
     monkeypatch.setattr(experts4bit_train, "run", functools.partial(experts4bit_train.run, device="cpu"))
     (base / "card.json").write_text(json.dumps(hw().to_dict(), default=str))
@@ -41,8 +46,8 @@ def train(tmp_path, monkeypatch, capsys):
 
 @pytest.fixture
 def no_gradient(monkeypatch):
-    """The first layer's attention adapters get no gradient. ``skip`` updates have nothing to train before that."""
-    real, seen = experts4bit_train.train_update, {"skip": 0}
+    """The first layer's attention adapters get no gradient, or only the ``dead`` ones. ``skip`` updates have nothing to train before."""
+    real, seen = experts4bit_train.train_update, {"skip": 0, "where": "layers.0.self_attn", "dead": ("self_attn",)}
 
     def patched(model, *a, **k):
         if seen["skip"]:
@@ -50,12 +55,30 @@ def no_gradient(monkeypatch):
             return None
         loss = real(model, *a, **k)
         for name, p in model.named_parameters():
-            if "layers.0.self_attn" in name and p.requires_grad:
+            if seen["where"] in name and p.requires_grad and set(seen["dead"]) & set(name.split(".")):
                 p.grad = None
         return loss
 
     monkeypatch.setattr(experts4bit_train, "train_update", patched)
     return seen
+
+
+@pytest.fixture
+def exact(monkeypatch):
+    """Query and key gradients that are zero but for rounding (1e-8 beside 1e-1) are made zero, as an exact kernel would give them."""
+    real, cleared = experts4bit_train.train_update, []
+
+    def patched(model, *a, **k):
+        loss = real(model, *a, **k)
+        noise = [p for n, p in model.named_parameters() if ("q_proj" in n or "k_proj" in n) and p.grad is not None and "lora_B" in n
+                 and p.grad.abs().max() < 1e-6]
+        for p in noise:
+            p.grad = torch.zeros_like(p.grad)
+        cleared.append(len(noise))
+        return loss
+
+    monkeypatch.setattr(experts4bit_train, "train_update", patched)
+    return cleared
 
 
 def untouched(tensors) -> list:
@@ -102,8 +125,83 @@ def test_an_update_without_a_trained_token_does_not_count(train, no_gradient):
     assert rc == 1 and f"after update 2, 4 of 24 {STILL}" in said
 
 
+ONE_TOKEN = [{"text": word} for word in ("red", "green", "blue", "count")] * 16                 # with <eos>: 4 full rows of 32, one update
+LONGER = [{"text": "name a color : red green blue"}] * 32
+ISOLATED = ("--packing", "isolated", "--no-shuffle-data", "--steps", "2")
+
+
+def write(folder, rows):
+    (folder / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_an_update_of_one_token_texts_is_not_a_fault(train, tmp_path, exact):
+    """Each prediction sees one token of its own example, so there is nothing to attend to and query and key get no gradient."""
+    write(tmp_path, ONE_TOKEN + LONGER)
+    rc, said, tensors, _ = train(*ISOLATED)
+    assert rc == 0, said[-2000:]
+    assert exact == [8, 0] and not untouched(tensors)
+
+
+def test_a_run_of_one_token_texts_only_goes_on(train, tmp_path, exact):
+    write(tmp_path, ONE_TOKEN * 2)
+    rc, said, tensors, _ = train(*ISOLATED)
+    assert rc == 0, said[-2000:]
+    assert exact == [8, 8] and len(untouched(tensors)) == 8
+
+
+def test_only_query_and_key_wait(train, tmp_path, no_gradient):
+    """The other adapters learn from one token too, so a dead one stops the run at once, also if no longer text ever comes."""
+    write(tmp_path, ONE_TOKEN * 2)
+    rc, said, tensors, _ = train(*ISOLATED)
+    assert rc == 1 and tensors is None and f"after update 1, 2 of 24 {STILL}: model.layers.0.self_attn.v_proj" in said
+    assert "q_proj" not in said and "k_proj" not in said
+
+
+@pytest.mark.parametrize("dead", [("q_proj",), ("k_proj",)])
+def test_a_dead_query_or_key_stops_the_run_at_the_first_longer_text(train, tmp_path, no_gradient, dead):
+    no_gradient["dead"] = dead
+    write(tmp_path, ONE_TOKEN + LONGER)
+    rc, said, tensors, _ = train(*ISOLATED)
+    assert rc == 1 and tensors is None and f"after update 2, 1 of 24 {STILL}: model.layers.0.self_attn.{dead[0]}" in said
+
+
+def test_without_attention_adapters_nothing_waits(train, tmp_path, no_gradient):
+    no_gradient.update(dead=("experts",), where="layers.0.mlp")
+    write(tmp_path, ONE_TOKEN * 2)
+    rc, said, _, _ = train(*ISOLATED, "--fix", "train_attention=false")
+    assert rc == 1 and f"after update 1, 2 of 8 {STILL}: model.layers.0.mlp" in said
+
+
+@pytest.mark.parametrize("ids,mask,positions,teaches", [
+    ([5, 6], None, None, False),                                                   # a row of two tokens
+    ([5, 6, 7], None, None, True),
+    ([5, 5, 7], None, None, False),                                                # two equal tokens share out nothing
+    ([5, 6, 6, 7], [0, 0, 0, 1], None, False),                                     # it could teach them; the check waits all the same
+    ([5, 6, 7, 8], [0, 1, 0, 0], None, False),                                     # only the second token trains
+    ([5, 6, 7, 8], [0, 0, 1, 0], None, True),
+    ([5, 1, 6, 1], [0, 1, 0, 1], [0, 1, 0, 1], False),                             # two examples of two tokens
+    ([5, 6, 7, 1], [0, 1, 1, 0], [0, 1, 2, 0], True),
+])
+def test_what_an_update_can_teach(ids, mask, positions, teaches):
+    import numpy as np
+
+    rows = [None if a is None else np.array([[1] * len(ids), a, [1] * len(ids)]) for a in (ids, mask, positions)]
+    assert experts4bit_train.trains_query_and_key(range(1, 2), *rows) is teaches
+
+
 @pytest.mark.parametrize("without,left", [("train_attention", "mlp"), ("train_experts", "self_attn")])
 def test_a_model_with_one_kind_of_adapter_only(train, without, left):
     rc, said, tensors, _ = train("--fix", f"{without}=false")
     assert rc == 0, said[-2000:]
     assert tensors and all(left in n for n in tensors) and not untouched(tensors)
+
+
+@pytest.mark.parametrize("experts", [128])
+def test_experts_that_no_token_reaches_do_not_stop_a_run(train, experts):
+    """A layer's experts share one tensor each for A and B, so what is asked is whether the layer trained at all."""
+    rc, said, tensors, receipt = train("--rows-per-update", "1")
+    assert rc == 0, said[-2000:]
+    ups = [t for n, t in tensors.items() if "lora_B" in n and "self_attn" not in n]
+    never = [sum(not one.any() for one in t) for t in ups]
+    assert len(ups) == 8 and all(len(t) == experts for t in ups)
+    assert min(never) > experts // 4 and max(never) < experts
