@@ -743,9 +743,11 @@ def _training_price(topology, setup: dict, optimizer: str, parts: tuple, card_by
     from experts4bit_qlora.recipe import QLoRASetup, estimate_qlora_footprint
     import torch
 
-    full, more = QLoRASetup(**setup), {}
-    if optimizer == "adamw" and "optimizer_copy_bytes" in inspect.signature(estimate_qlora_footprint).parameters:
+    full, more, takes = QLoRASetup(**setup), {}, inspect.signature(estimate_qlora_footprint).parameters
+    if optimizer == "adamw" and "optimizer_copy_bytes" in takes:
         more["optimizer_copy_bytes"] = optimizer_copy_bytes(topology, full)
+    if "fixed_length" in takes:       # this length alone: the run's other lengths are priced by themselves, and it has no more
+        more["fixed_length"] = True
     if len(parts) > 1:
         more.update(layer_major_microbatches=list(parts), card_bytes=card_bytes)
     with torch.device("meta"):        # it builds the adapters to size them; without this they are real, take seconds and draw random numbers

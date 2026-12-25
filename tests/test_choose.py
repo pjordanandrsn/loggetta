@@ -328,16 +328,19 @@ def test_a_dense_model_gets_the_split_that_fits_and_a_refused_one_its_reason():
 
 
 def test_a_plan_says_nothing_of_lengths_that_it_priced(topo):
-    """experts4bit-qlora warns that a shorter part can need more. Loggetta prices each length that the run will have, so its plan does not."""
+    """A shorter part can need more: experts4bit-qlora adds that to its price, or warns where it is told that all have one length. Loggetta
+    prices each length that the run will have, by itself, so its plan does neither."""
     from experts4bit_qlora.recipe import QLoRASetup, estimate_qlora_footprint
 
     recipe, said = freeze_recipe(data(1000), context=40960), set()
+    alone = {"fixed_length": True} if "fixed_length" in inspect.signature(estimate_qlora_footprint).parameters else {}
     for m in (1, 2, 4, 8):
         w = recipe.workload(m)
         w = replace(w, steps=100, rows=99 * w.rows_per_update + 5)                      # the last update holds 5 rows
         p = plan(topo, machine(48, 64), w, Constraints(expert_residency=("host",)))
         assert p.status == "feasible" and not [u for u in p.selected.unmodelled if "shorter" in u], m
-        fp = estimate_qlora_footprint(topo, QLoRASetup(**p.selected.setup), tokens_per_microbatch=w.tokens_per_microbatch)
+        assert "a shorter micro-batch" not in p.to_json(), m
+        fp = estimate_qlora_footprint(topo, QLoRASetup(**p.selected.setup), tokens_per_microbatch=w.tokens_per_microbatch, **alone)
         said |= {m for u in fp.unmodelled if "micro-batches shorter than" in u}
     if experts4bit.layer_major_refusal(topo) is None:                                   # releases that have the warning
         assert said >= {2, 4, 8}, "the package words its warning in another way: change what experts4bit.py looks for"
