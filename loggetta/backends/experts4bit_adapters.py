@@ -25,6 +25,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from ..data import file_sha256
+from ..runstate import file_info, save_tensors, write_text
 
 SCHEMA = SCHEMA_V1 = "backend-adapter/1"
 SCHEMA_V2 = "backend-adapter/2"
@@ -149,8 +150,13 @@ def validate_target(directory) -> Path:
 
 
 def save_adapter(model, tokenizer, directory, plan, *, data: dict, report: dict, seed: int,
-                 schema: str | None = None, run_id: str | None = None, preflight: dict | None = None) -> dict:
-    """Write a fresh artifact directory. Manifest-last prevents partial output looking complete.
+                 schema: str | None = None, run_id: str | None = None, preflight: dict | None = None,
+                 continued: dict | None = None, log=print) -> dict:
+    """Write a fresh artifact directory: beside its place first, read back there and then renamed, so that one that is there
+    is whole. The folder beside it carries ``run_id``, so that a run removes only what it left there itself. One tensor at a
+    time is copied to the host. ``continued`` says how often a run that saves its state was
+    interrupted, and where; the manifest then names the run in ``/1`` too, as ``run``. What another export left half written
+    in the same place is named through ``log`` and stays.
 
     ``schema``: ``backend-adapter/1`` or ``/2``; None picks ``/2`` when the installed experts4bit-qlora defines it and
     ``/1`` otherwise. Everything ``/2`` records (the fingerprints included) is computed BEFORE the directory exists,
@@ -158,9 +164,6 @@ def save_adapter(model, tokenizer, directory, plan, *, data: dict, report: dict,
     its first step; a preflight given with ``/2`` resolved selects ``/2``. When ``/2`` was chosen automatically but
     cannot be recorded, the adapter is written as ``/1`` (tensors are never discarded over manifest metadata) and
     the result and the manifest name why (``v2_refused``); an explicit ``schema=/2`` raises instead."""
-    import torch
-    from safetensors.torch import save_file
-
     explicit = schema is not None
     if schema is None:
         schema = SCHEMA_V2 if (preflight is not None or adapter_schema() is not None) else SCHEMA_V1
@@ -178,46 +181,77 @@ def save_adapter(model, tokenizer, directory, plan, *, data: dict, report: dict,
             # trained tensors are never discarded over manifest metadata: write /1, and say why no /2 exists
             schema, refused = SCHEMA_V1, str(e)
             extra = {"v2_refused": refused}
-    tensors = {}
-    for name, param in params.items():
-        tensor = param.detach().cpu().contiguous().clone()
-        if not torch.isfinite(tensor).all():
-            raise ValueError(f"refusing to save non-finite adapter tensor {name}")
-        tensors[name] = tensor
-    # Atomic exclusive creation: never overwrite any user's existing adapter directory.
-    target.mkdir(exist_ok=False)
+    if continued is not None:
+        extra["continued"] = continued
+        if schema == SCHEMA_V1:
+            extra["run"] = run_id
+    aside = target.with_name(f".writing-{run_id or target.name}")
+    if run_id and aside.exists():                            # what this very run left half done when it was killed
+        shutil.rmtree(aside)
     try:
-        save_file(tensors, str(target / WEIGHTS), metadata={"format": schema, "backend": "experts4bit"})
-        tokenizer.save_pretrained(str(target))
-        # Record checksums for every file produced, including tokenizer configuration.
-        files = {str(p.relative_to(target)): {"sha256": file_sha256(p), "bytes": p.stat().st_size}
-                 for p in sorted(target.rglob("*")) if p.is_file()}
-        manifest = {
-            "schema": schema, "backend": "experts4bit", "format": "native adapter tensors (not PEFT)",
-            "model": dict(plan.model), "resolved_model_revision": report.get("commit") or plan.model.get("revision"),
-            "setup": dict(plan.selected.setup), "workload": asdict(plan.workload), "seed": seed,
-            "plan_schema": plan.schema, "data": data,
-            "runtime_version": version("experts4bit-qlora"), "weights": WEIGHTS, "files": files,
-            "tensors": {name: {"shape": list(t.shape), "dtype": str(t.dtype)} for name, t in tensors.items()},
-            "trainable_numel": sum(t.numel() for t in tensors.values()),
-            "optimizer_state_included": False,
-            "note": "Rebuild the base model with this setup and revision, then load these adapter tensors. "
-                    "An unpinned base revision is not reproducible; local base snapshots must remain available.",
-            **extra,
-        }
-        (target / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        result = {"path": str(target), "manifest": MANIFEST, "format": schema,
-                "weights": WEIGHTS, "sha256": files[WEIGHTS]["sha256"],
-                "tensor_count": len(tensors), "trainable_numel": manifest["trainable_numel"]}
-        if refused is not None:
-            result["v2_refused"] = refused       # a /1 written where /2 was expected: always reported
-        return result
+        aside.mkdir()
+    except FileExistsError:                                  # without a run nothing says whose it is
+        raise FileExistsError(f"{aside} was not written by this export, or a killed one left it. Move it away or delete it") from None
+    try:
+        weights = save_tensors(aside / WEIGHTS, params, file_metadata(schema), finite=True)
+        manifest = _write_manifest(aside, tokenizer, plan, params, weights, schema=schema, data=data, report=report, seed=seed,
+                                   extra=extra)
+        check_files(aside)
+        aside.rename(target)
     except BaseException:
-        shutil.rmtree(target)
+        shutil.rmtree(aside, ignore_errors=True)
         raise
+    for left in sorted(p for p in target.parent.glob(".writing-*") if p.is_dir()):
+        log(f"{left} looks like an adapter another export has not finished: it was killed, or it still writes. If none is running, delete it.")
+    result = {"path": str(target), "manifest": MANIFEST, "format": schema, "weights": WEIGHTS, "sha256": weights["sha256"],
+              "tensor_count": len(params), "trainable_numel": manifest["trainable_numel"]}
+    if refused is not None:
+        result["v2_refused"] = refused           # a /1 written where /2 was expected: always reported
+    return result
 
 
-def read_manifest(directory) -> dict:
+def file_metadata(schema: str) -> dict:
+    return {"format": schema, "backend": "experts4bit"}
+
+
+def _write_manifest(folder, tokenizer, plan, params, weights: dict, *, schema: str, data: dict, report: dict, seed: int,
+                    extra: dict) -> dict:
+    """The tokenizer, and last the manifest, beside the adapter's ``weights`` (their ``{"sha256", "bytes"}``)."""
+    tokenizer.save_pretrained(str(folder))
+    # Record checksums for every file produced, including tokenizer configuration.
+    files = {WEIGHTS: weights, **{str(p.relative_to(folder)): file_info(p) for p in sorted(folder.rglob("*"))
+                                  if p.is_file() and p != folder / WEIGHTS}}
+    manifest = {
+        "schema": schema, "backend": "experts4bit", "format": "native adapter tensors (not PEFT)",
+        "model": dict(plan.model), "resolved_model_revision": report.get("commit") or plan.model.get("revision"),
+        "setup": dict(plan.selected.setup), "workload": asdict(plan.workload), "seed": seed,
+        "plan_schema": plan.schema, "data": data,
+        "runtime_version": version("experts4bit-qlora"), "weights": WEIGHTS, "files": files,
+        "tensors": {name: {"shape": list(p.shape), "dtype": str(p.dtype)} for name, p in params.items()},
+        "trainable_numel": sum(p.numel() for p in params.values()),
+        "optimizer_state_included": False,
+        "note": "Rebuild the base model with this setup and revision, then load these adapter tensors. "
+                "An unpinned base revision is not reproducible; local base snapshots must remain available.",
+        **extra,
+    }
+    write_text(folder / MANIFEST, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    return manifest
+
+
+def complete_save(folder, weights: dict, *, model, tokenizer, plan, data: dict, report: dict, seed: int,
+                  preflight: dict | None, updates: int, continued: dict) -> None:
+    """Make a save of a running training (:mod:`..runstate`) an adapter folder that loads as it is. Its manifest says after
+    which update of how many it was taken. The base's fingerprints are those from before the first update: the final adapter
+    is where they are taken again and compared."""
+    extra = {"partial": {"updates": updates, "of": plan.workload.steps}, "continued": continued}
+    if preflight is not None:
+        extra.update(preflight, created_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    _write_manifest(folder, tokenizer, plan, trainable_adapters(model), weights, data=data, report=report, seed=seed,
+                    schema=SCHEMA_V1 if preflight is None else SCHEMA_V2, extra=extra)
+
+
+def check_files(directory) -> dict:
+    """An adapter folder's manifest, when every file it names is as it was written."""
     target = Path(directory).expanduser()
     manifest = json.loads((target / MANIFEST).read_text(encoding="utf-8"))
     if manifest.get("schema") not in SCHEMAS or manifest.get("backend") != "experts4bit":
@@ -231,8 +265,13 @@ def read_manifest(directory) -> dict:
             raise ValueError("adapter manifest contains an unsafe file path")
         if not file.is_file() or file.stat().st_size != info["bytes"] or file_sha256(file) != info["sha256"]:
             raise ValueError(f"adapter artifact checksum mismatch: {name}")
+    return manifest
+
+
+def read_manifest(directory) -> dict:
+    manifest = check_files(directory)
     if manifest["schema"] == SCHEMA_V2:
-        verify_v2(target)
+        verify_v2(Path(directory).expanduser())
     return manifest
 
 

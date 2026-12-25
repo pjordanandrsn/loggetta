@@ -295,6 +295,10 @@ def run_tag(setup: dict) -> str:
     return f"{setup['expert_residency']}-{setup['expert_kernel']}{'-attn4' if setup['attn_4bit'] else ''}"
 
 
+#: the workloads whose state is saved on the way (:mod:`..saving`): an interrupted one goes on
+SAVES = ("train",)
+
+
 def executor(kind: str):
     """What runs a feasible plan of this workload kind through experts4bit-qlora:
     ``run(plan, *, seed, log, adapter_dir, run_id, **inputs)``, or None for a kind it does not execute."""

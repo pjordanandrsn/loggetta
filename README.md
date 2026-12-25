@@ -131,8 +131,8 @@ model = load_adapter("adapters/my-adapter", device="cuda")
 ```
 
 By default, chat data trains only the assistant turns and Alpaca data only the response; plain text and `--loss all`
-score every token. Adapters use the native runtime format, not PEFT or
-optimizer-resume checkpoints. Save/reload passes real-adapter CPU tests; the full CUDA integration test remains unverified.
+score every token. A run that was interrupted goes on with
+`loggetta train --resume OUT/RUN_ID`. Adapters use the native runtime format, not PEFT. Save/reload passes real-adapter CPU tests; the full CUDA integration test remains unverified.
 [Training and reload guide](https://github.com/pjordanandrsn/loggetta/blob/main/docs/TRAINING.md)
 
 ## Keep control of the run

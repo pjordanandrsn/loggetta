@@ -13,11 +13,15 @@ attribute and buffer names of ``ExpertsNbit`` and of the offload handles' host h
 from __future__ import annotations
 
 import contextlib
+import functools
 import gc
 import hashlib
 import math
+import os
 import statistics
 import time
+
+from ..pace import OutOfMemory, out_of_memory, text_of
 
 GiB = 1 << 30
 PROMPT = "### Instruction:\n{instruction}\n\n### Input:\n{input}\n\n### Response:\n{output}"
@@ -105,12 +109,14 @@ TRAINED_STATUSES = ("OK", "UNMEASURED")
 
 
 def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | None = None,
-        run_id: str | None = None, device: str = "cuda", started: float | None = None, hours: float | None = None) -> dict:
+        run_id: str | None = None, device: str = "cuda", started: float | None = None, hours: float | None = None,
+        saves=None) -> dict:
     """Prepare user data, build the selected setup, train, then export reusable native adapters.
 
     ``device="cpu"`` runs the same path without a card, for tests: no link or device peak is measured, and the receipt
     has None for them. No command offers it. ``started`` (the command's own start) and ``hours`` (the user's limit) are for
-    the forecast of a run whose way was chosen (:mod:`..pace`).
+    the forecast of a run whose way was chosen (:mod:`..pace`). ``saves`` is the run's folder (:class:`..saving.Saves`) when it
+    saves its state on the way, or goes on from there; what makes it the same run is compared as soon as it is known.
 
     Data validation/tokenization precedes model loading. Adapter export happens after training measurement, so
     save-time allocations do not change the meaning of historical training peaks and step timings.
@@ -134,12 +140,14 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
     epochs = getattr(plan.workload, "epochs", None)
     # a plan made from a data profile re-reads the data and refuses to go on if it is not what was planned
     with prepare_data(tok, n_blocks, plan.workload.seq_len, spec, seed=seed,
-                      cache_dir=str(target.parent) if target is not None else None,
+                      cache_dir=str(saves.path) if saves is not None else str(target.parent) if target is not None else None,
                       expect=getattr(plan, "data_profile", None),
                       max_passes=math.ceil(epochs) if epochs and not spec.repeat else None) as prepared:
         data_seconds = time.perf_counter() - t_data
         log(f"Data ready: {prepared.info['tokens']} tokens from {prepared.info['examples_used']} rows; "
             f"{prepared.info['passes']} pass(es); {prepared.info['loss']}.", flush=True)
+        if saves is not None:
+            _know_before_load(saves, plan, prepared, seed)
         torch.manual_seed(seed)
         is_cuda = torch.device(device).type == "cuda"
         if is_cuda:
@@ -165,11 +173,15 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
                     from ..execution import PlanNotExecutable
                     raise PlanNotExecutable(f"NOT_RUN, refused before the first training step: {exc}") from None
                 meas["adapter_preflight_seconds"] = time.perf_counter() - t_pf
+            if saves is not None:
+                _know_loaded_base(saves, plan, preflight, log)
+                _saves_are_adapters(saves, prep, tok, plan, preflight, prepared.info, seed)
+                saves.final_seconds = meas.get("adapter_preflight_seconds", 0.0)
             before = loss_branch_counters()
             out = train_loop(prep.model, prep.trainable, plan.model["model"], plan.workload, smi, meas,
                              revision=plan.model.get("revision"), seed=seed, warmup=warmup, log=log,
                              prepared_data=prepared, device=device,
-                             pace={"ways": Way.from_plan(plan), "started": started, "hours": hours})
+                             pace={"ways": Way.from_plan(plan), "started": started, "hours": hours}, saves=saves)
         out["engaged"] = dict(prep.report)
         if before is not None:
             out["engaged"]["chunked_lm_loss"] = loss_branch(prep.model, before, loss_branch_counters())
@@ -182,7 +194,7 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
                 try:
                     out["artifacts"]["adapter"] = save_adapter(prep.model, tok, target, plan, data=out["data"],
                                                                 report=prep.report, seed=seed, run_id=run_id,
-                                                                preflight=preflight)
+                                                                preflight=preflight, continued=out.get("continued"), log=log)
                     if out["artifacts"]["adapter"].get("v2_refused"):
                         # trained tensors were kept as /1: always reported; the status says SAVED_V1 unless a status
                         # that matters more (UNMEASURED) already stands
@@ -195,6 +207,70 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
                     out["artifact_error"] = f"{type(exc).__name__}: {exc}"
                 out["measured"]["adapter_save_seconds"] = time.perf_counter() - save_start
         return out
+
+
+#: the setup's fields that say how an update runs and not what is learned
+_HOW = ("expert_residency", "pin", "expert_kernel", "dgrad", "keep_moe_layers")
+
+
+def _know_before_load(saves, plan, prepared, seed: int) -> None:
+    """What makes this run the one it is, as far as it is known before the weights are read; and what is only noted."""
+    from ..measure import provenance
+    from ..runstate import rows_digest
+
+    w = plan.workload
+    saves.know(**{"model": plan.model["model"], "revision": plan.model.get("revision"), "seed": seed, "updates": w.steps,
+                  "rows in an update": w.rows_per_update, "adapter and base settings": {
+                      k: v for k, v in plan.selected.setup.items() if k not in _HOW},
+                  "rows": rows_digest(tokens=prepared.blocks, mask=getattr(prepared, "mask", None),
+                                      positions=getattr(prepared, "positions", None))})
+    if saves.state is not None:
+        _know_base_files(saves, plan)                        # they are on this disk, so before minutes of loading
+    now = provenance(modules=())
+    saves.recorded = {**{f"version of {k}": v for k, v in now.get("versions", {}).items()},
+                      **{f"switch {k}": now["e4b_env"]["values"].get(k, "set") for k in now["e4b_env"]["names"]},
+                      **{f"setup {k}": plan.selected.setup[k] for k in _HOW if k in plan.selected.setup}}
+
+
+def _base_files(plan) -> str | None:
+    """experts4bit-qlora's fingerprint of the base's files; None while they are not on this disk, or with a release that has none."""
+    try:
+        from experts4bit_qlora.resume import base_fingerprint
+        from huggingface_hub import snapshot_download
+
+        model = plan.model["model"]
+        return base_fingerprint(model if os.path.isdir(model) else snapshot_download(
+            model, revision=plan.model.get("revision"), local_files_only=True))
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+def _know_base_files(saves, plan) -> bool:
+    """Compare the base's files with those the run began with. False when they cannot be: no fingerprint now, or none at its start."""
+    files = _base_files(plan)
+    if files is None or (saves.state is not None and "base files" not in saves.state["identity"]):
+        return False
+    saves.know(**{"base files": files})
+    return True
+
+
+def _know_loaded_base(saves, plan, preflight, log) -> None:
+    """The base: its files, and the bytes it was quantized to, by the fingerprints a ``backend-adapter/2`` manifest records."""
+    if not _know_base_files(saves, plan):
+        log("The base's files are not compared when this run is continued: this experts4bit-qlora, or the one it began with, has no "
+            "fingerprint for them." + (" The quantized weights are compared after loading." if preflight else ""))
+    if preflight is not None:
+        saves.know(**{"base as quantized": {scope: [f["scheme_id"], f["sha256"], f["modules"]]
+                                            for scope, f in preflight["fingerprints"].items()}})
+
+
+def _saves_are_adapters(saves, prep, tokenizer, plan, preflight, data: dict, seed: int) -> None:
+    """Every save opens with ``load_adapter``, as the final adapter does."""
+    from .experts4bit_adapters import SCHEMA_V1, SCHEMA_V2, complete_save, file_metadata
+
+    saves.metadata = file_metadata(SCHEMA_V1 if preflight is None else SCHEMA_V2)
+    saves.adapter_files = functools.partial(complete_save, model=prep.model, tokenizer=tokenizer, plan=plan, data=data,
+                                            report=prep.report, seed=seed, preflight=preflight)
 
 
 def loss_branch_counters():
@@ -327,15 +403,18 @@ def in_groups(params, most: int | None = None) -> list:
 
 
 def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=0, warmup=2, log=print,
-               prepared_data=None, device="cuda", frozen_digest=None, frozen_kind="expert", pace=None) -> dict:
+               prepared_data=None, device="cuda", frozen_digest=None, frozen_kind="expert", pace=None, saves=None) -> dict:
     """The measured loop, shared by every arm that must be comparable: fixed-shape packed blocks, configurable AdamW learning rate,
     gradient accumulation, clip 1.0. Fills ``meas`` and returns the correctness record. ``pace`` holds the ways a chosen plan may
-    run an update in (:class:`..pace.Runner`'s ``ways``, ``started``, ``hours``); without any, every update runs as ``w`` says."""
+    run an update in (:class:`..pace.Runner`'s ``ways``, ``started``, ``hours``); without any, every update runs as ``w`` says.
+    With ``saves`` (:class:`..saving.Saves`) the run starts where its newest save stands, and goes back there when an optimizer
+    step runs out of memory half done."""
     import torch
     from transformers import AutoTokenizer
 
     from ..measure import proc_status
     from ..recipe import GRAD_CLIP, WEIGHT_DECAY
+    from ..runstate import Position, step_times
 
     if prepared_data is None:
         # Legacy direct benchmark arms retain the original demo data path. User execution always supplies
@@ -364,6 +443,14 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
 
     lrs = learning_rates(w)
     meas.update(lr_schedule=describe_lr(w), lr_first=lrs[0], lr_peak=max(lrs), lr_last=lrs[-1])
+    at = Position(start={"digest": digest_before, "b_norm": b_norm_before})
+    if saves is not None:
+        at = saves.begin(model, opt, at, w.steps, **{"learning rates": [
+            describe_lr(w), hashlib.sha256(repr(lrs).encode()).hexdigest()[:16]]})
+        digest_before, b_norm_before = at.start["digest"], at.start["b_norm"]
+        if pace and pace["ways"]:
+            pace = {**pace, **saves.pace(pace["ways"])}
+    began = at.updates
     model.train()
     sync()
     if is_cuda:
@@ -374,7 +461,6 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     # isolated packing: positions restart at 0 for each example; transformers then masks attention per example, but
     # only when no KV cache exists, so the call says use_cache=False rather than trusting the model's config
     positions = getattr(prepared_data, "positions", None) if prepared_data is not None else None
-    losses, step_s, skipped, step = [], [], 0, 0
 
     def update(at: int, way):
         """Update ``at`` up to its optimizer step: clipping is part of it, so memory that runs out there leaves the weights alone too."""
@@ -388,27 +474,46 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
             torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP, error_if_nonfinite=True)
         return loss
 
+    step = began
     runner = _runner(update, opt, w, masks, positions, device, log, **pace) if pace and pace["ways"] else None
-    for step in range(w.steps):
+    if runner is not None:
+        runner.used[0]["from_update"] = began + 1
+    while at.updates < w.steps:
+        step = at.updates
         sync()
         ts = time.time()
         opt.zero_grad(set_to_none=True)
         acc = update(step, w) if runner is None else runner.update(step)
         if acc is None:                                      # nothing in this step trains: no update
-            skipped += 1
-            continue
-        for group in opt.param_groups:
-            group["lr"] = lrs[step]
-        with contextlib.nullcontext() if runner is None else _whole_step(step):
-            opt.step()
-        sync()
-        step_s.append(time.time() - ts)
-        losses.append(acc)
-        if step == 0 or (step + 1) % 5 == 0 or step + 1 == w.steps:
-            log(f"  step {step + 1}/{w.steps}  loss {acc:.4f}  {step_s[-1]:.2f}s  "
-                f"peak {(torch.cuda.max_memory_allocated() / GiB if is_cuda else 0):.2f} GiB", flush=True)
-        if runner is not None:
-            runner.finished(step, step_s[-1])
+            at.updates, at.skipped = step + 1, at.skipped + 1
+        else:
+            for group in opt.param_groups:
+                group["lr"] = lrs[step]
+            failed = None
+            try:
+                with contextlib.nullcontext() if runner is None else _whole_step(step):
+                    opt.step()
+            except HalfStep as half:
+                if saves is None:
+                    raise
+                failed = half.error
+            if failed is not None:                           # outside the handler: what the failed step held is gone
+                _clear(opt, is_cuda)
+                at = saves.back()
+                runner.step_failed(step, failed, at.updates)
+                continue
+            sync()
+            at.updates = step + 1
+            at.step_seconds.append(time.time() - ts)
+            at.losses.append(acc)
+            if step == began or (step + 1) % 5 == 0 or step + 1 == w.steps:
+                log(f"  step {step + 1}/{w.steps}  loss {acc:.4f}  {at.step_seconds[-1]:.2f}s  "
+                    f"peak {(torch.cuda.max_memory_allocated() / GiB if is_cuda else 0):.2f} GiB", flush=True)
+            if runner is not None:
+                runner.finished(step, at.step_seconds[-1])
+        if saves is not None:
+            saves.finished()
+    losses, step_s = at.losses, at.step_seconds
     if not losses:
         raise ValueError("no optimizer step had a token to train on under the loss mask")
     record = None if runner is None else runner.record()
@@ -431,10 +536,11 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     meas["host_shmem_peak_bytes"] = smi.shmem_peak or None
     meas["host_file_peak_bytes"] = smi.file_peak or None
     meas["host_required_peak_bytes"] = smi.required_peak or None
-    timed = step_s[warmup:] or step_s
+    timed = step_times(at, warmup)
     meas.update(step_seconds=step_s, s_per_step_median=statistics.median(timed),
                 tokens_per_s=w.tokens_per_microbatch * w.grad_accum / statistics.median(timed),
-                timed_steps=f"{warmup + 1 if len(step_s) > warmup else 1}..{w.steps}")
+                timed_steps=f"{warmup + 1 if len(step_s) > warmup else 1}..{w.steps}" if len(at.starts) == 1 else
+                f"{len(timed)} of {w.steps}: without the first {warmup} after each start")
     digest_after = digest(model)
     b_norm_after = b_norm()
     third = max(1, len(losses) // 3)
@@ -450,26 +556,42 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
         "adapter_B_norm_before": b_norm_before,
         "adapter_B_norm_after": b_norm_after,
         "adapters_moved": b_norm_after > b_norm_before,
-        "steps_without_trained_tokens": skipped,
+        "steps_without_trained_tokens": at.skipped,
     }
     ok = correctness["all_finite"] and correctness[f"frozen_{frozen_kind}_bytes_unchanged"] and correctness["adapters_moved"]
     status = run_status(ok, meas)
     return {"measured": meas, "correctness": correctness, "data": data_info, "status": status,
-            **({} if record is None else {"pace": record})}
+            **({} if record is None else {"pace": record}),
+            **({} if saves is None else {"saves": saves.record(), "continued": saves.note()})}
+
+
+class HalfStep(OutOfMemory):
+    """An optimizer step ran out of memory: some weights may have changed and others not, so the run cannot go on from them."""
+
+    def __init__(self, step: int, error):
+        self.error = error.with_traceback(None)              # its frames hold what the step had on the card
+        super().__init__(f"out of memory inside the optimizer step of update {step + 1}: some weights have changed and others "
+                         f"have not, so the run stops. The error: {text_of(error)}")
 
 
 @contextlib.contextmanager
 def _whole_step(step: int):
-    """An optimizer step that runs out of memory may have changed some weights and not others: the run cannot go on from it."""
-    from ..pace import OutOfMemory, out_of_memory, text_of
-
     try:
         yield
     except RuntimeError as error:
         if not out_of_memory(error):
             raise
-        raise OutOfMemory(f"out of memory inside the optimizer step of update {step + 1}: some weights have changed and others "
-                          f"have not, so the run stops. The error: {text_of(error)}") from None
+        raise HalfStep(step, error) from None
+
+
+def _clear(opt, is_cuda: bool) -> None:
+    """Give back what a failed update left: its gradients, then cycles, then the blocks they held."""
+    import torch
+
+    opt.zero_grad(set_to_none=True)
+    gc.collect()
+    if is_cuda:
+        torch.cuda.empty_cache()
 
 
 def _runner(update, opt, w, masks, positions, device, log, *, ways, **k):
@@ -482,10 +604,8 @@ def _runner(update, opt, w, masks, positions, device, log, *, ways, **k):
 
     def clear(everything: bool) -> None:
         opt.zero_grad(set_to_none=True)
-        if everything:                                       # what a failed update left: cycles, then the blocks they held
-            gc.collect()
-            if is_cuda:
-                torch.cuda.empty_cache()
+        if everything:
+            _clear(opt, is_cuda)
 
     def random():
         cpu, card = torch.get_rng_state(), torch.cuda.get_rng_state() if is_cuda else None
