@@ -1,6 +1,7 @@
 """Native adapter export/reload with actual runtime LoRA modules on CPU, no downloaded models."""
 import copy
 import hashlib
+import shutil
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -214,6 +215,70 @@ def test_failed_export_does_not_leave_a_complete_looking_artifact(tmp_path):
     with pytest.raises(OSError, match="storage failure"):
         save_adapter(TinyModel(), BrokenTokenizer(), target, a_plan(), data={}, report={}, seed=0, schema=SCHEMA_V1)
     assert not target.exists()
+
+
+def an_export(target, tokenizer=None, **k):
+    return save_adapter(TinyModel(), tokenizer or Tokenizer(), target, a_plan(), data={}, report={}, seed=0, schema=SCHEMA_V1, **k)
+
+
+def test_a_folder_beside_the_adapter_that_is_not_the_exports_own_stays_as_it_is(tmp_path):
+    """Only a run can know its own half-written folder, by its name. Without a run nothing says whose a folder is."""
+    target = tmp_path / "adapter"
+    theirs = tmp_path / ".writing-adapter"
+    theirs.mkdir()
+    (theirs / "notes.txt").write_text("mine")
+    with pytest.raises(FileExistsError, match="was not written by this export, or a killed one left it"):
+        an_export(target)
+    assert not target.exists() and [p.name for p in theirs.iterdir()] == ["notes.txt"]
+    an_export(target, run_id="run-1")
+    assert read_manifest(target) and (theirs / "notes.txt").read_text() == "mine"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".writing-adapter", "adapter"]
+
+
+def test_an_adapter_another_run_left_half_written_is_named_and_stays(tmp_path):
+    """A run killed while it wrote this, then started again as a new one: nobody else would say that the first one's is still there."""
+    (tmp_path / ".writing-run-1").mkdir()
+    (tmp_path / ".writing-run-1" / "adapter.safetensors").write_bytes(b"half")
+    (tmp_path / ".writing-notes.txt").write_text("a file, not a folder of an export")
+    said = []
+    an_export(tmp_path / "adapter", run_id="run-2", log=said.append)
+    assert len(said) == 1 and f"{tmp_path / '.writing-run-1'} looks like an adapter another export has not finished" in said[0]
+    assert (tmp_path / ".writing-run-1" / "adapter.safetensors").read_bytes() == b"half"
+    said.clear()
+    shutil.rmtree(tmp_path / ".writing-run-1")
+    an_export(tmp_path / "second", run_id="run-3", log=said.append)
+    assert not said
+
+
+def test_two_runs_with_one_target_leave_each_others_half_written_adapter_alone(tmp_path):
+    target, seen = tmp_path / "adapter", {}
+
+    class Slow(Tokenizer):
+        """While the first run writes, the second one writes all of its own."""
+        def save_pretrained(self, path):
+            an_export(target, run_id="run-2")
+            seen["weights"] = (path if hasattr(path, "joinpath") else tmp_path / path).joinpath("adapter.safetensors").is_file()
+            super().save_pretrained(path)
+
+    with pytest.raises(OSError):                                             # the place is taken by then: a whole adapter is never replaced
+        an_export(target, Slow(), run_id="run-1")
+    assert seen == {"weights": True} and read_manifest(target)
+    assert [p.name for p in tmp_path.iterdir()] == ["adapter"]
+
+
+def test_a_run_removes_what_it_left_half_written_itself(tmp_path, monkeypatch):
+    from loggetta.backends import experts4bit_adapters
+
+    target = tmp_path / "adapter"
+    with monkeypatch.context() as m:
+        m.setattr(experts4bit_adapters.shutil, "rmtree", lambda *a, **k: None)          # killed: it cleans nothing up
+        m.setattr(experts4bit_adapters, "check_files", lambda d: (_ for _ in ()).throw(KeyboardInterrupt()))
+        with pytest.raises(KeyboardInterrupt):
+            an_export(target, run_id="run-1")
+    left, = tmp_path.iterdir()
+    (left / "torn").write_text("half")
+    an_export(target, run_id="run-1")
+    assert [p.name for p in tmp_path.iterdir()] == ["adapter"] and not (target / "torn").exists() and read_manifest(target)
 
 
 def test_the_loop_trains_each_step_at_its_scheduled_learning_rate(tmp_path, monkeypatch):

@@ -43,12 +43,13 @@ model, or all layers of a dense one. The adapters then learn on slightly differe
    than one update in twenty.
 2. The next updates are timed. In a run of 100 updates or more, the next way in line gets four updates too, and is kept only if it is at
    least 5% faster. If it runs out of memory, or refuses the model, the run says so and goes back.
-3. The run prints its forecast, from the start of the command to the last update; writing the adapter is not counted yet. If you gave
-   `--hours`, it says when the forecast is longer. It does not stop. A run of fewer than four updates gets no forecast and no such warning.
+3. The run prints its forecast, from the start of the command to the saved adapter. With `--save-minutes 0` it ends at the last update.
+   If you gave `--hours`, it says when the forecast is longer. It does not stop. A run of fewer than four updates gets no forecast and no such warning.
 
 If memory runs out in an update, that update is dropped and done again, whole, in a way that needs less, and the output says so. The run
-then times the new way and prints a new forecast. If no such way is left, it stops and names what it tried. It also stops when memory runs
-out inside the optimizer step, because some weights may already have changed.
+then times the new way and prints a new forecast. If no such way is left, it stops and names what it tried. When memory runs out inside
+the optimizer step, some weights may already have changed: the run goes back to its last save and does the updates since then again. With
+`--save-minutes 0` it has none, and stops.
 
 The layer-by-layer way checks itself against the usual one before it trains. If that check fails, the run says so and does the same
 update in the usual way. It stops instead if you typed `--loop layer-major`, or if no usual way fits. Any other error, such as a loss that
@@ -70,6 +71,43 @@ No checkpoint weights are published or uploaded. Data stays local except when yo
 and it is downloaded. Logs and run reports identify the source and token hash; they do not embed your example text.
 Treat dataset paths, Hub dataset names, and tokenizer/model identifiers in reports as potentially private metadata
 before sharing them.
+
+## If it is interrupted
+
+A training run on the MoE backend saves where it stands, and one that was stopped, killed or cut off goes on from there:
+
+```bash
+loggetta train --resume OUT/RUN_ID
+```
+
+The run prints that line, with its folder, when it starts. Nothing else is needed: the model, the data and every setting come from the run's folder.
+You may start it from anywhere, and the folder may have been moved. The adapter then goes into the moved folder, or to the `--adapter-out`
+you gave at the start. If something else is there by then, `--resume` says what and stops; it deletes nothing.
+
+- It saves before the first update, after it, about every 30 minutes, and at the end. `--save-minutes M` changes the spacing. If saves are
+  slow it waits longer, so that they take at most about a hundredth of the time. `--save-minutes 0` turns saving off.
+- The two newest saves are kept. A new one is complete on disk before an old one goes; a damaged one is left out and the older used.
+- The saves are deleted once the final adapter is written and checked. Until then each is an adapter that `load_adapter` opens; its
+  manifest says after which update it was taken. Anything else you put into the `saves` folder stays; a file put inside a save goes with it.
+  Folders named `update-NNNNNN` in it belong to the run, whoever made them.
+- On a disk that refuses to flush a folder the saves are never deleted, and the run and every `--resume` after it warn about that.
+- Before the first update the run checks that the disk has room for three saves and the adapter. If one of the first two saves fails, it
+  stops at once. If a later one fails, it says so and trains on.
+- What was trained after the last save is trained again.
+
+**The same run, or none.** `--resume` compares the model and its files, the rows, the seed, the learning rates and the adapter's settings
+with what was saved. If one differs it names it and stops, for most of them before the weights load. Other versions of packages are only
+mentioned, not refused. A run that had stepped down to a way that needs less memory goes on in that way. Unless it
+was stopped before it had settled on a way, it does not try rows or make a forecast again. `--hours` no longer applies to it.
+
+On a CPU a continued run ends with the same bytes as one that was never stopped, and tests hold it to that. On a card two runs of one
+command already differ by rounding; how close a continued one comes there has not been measured yet. A real power cut and network disks have
+not been tried either.
+
+The receipt and the adapter's manifest say how often the run was continued and after which updates. Step times then come from several
+starts, without the first two updates after each; memory and load time describe the last start only.
+
+The dense backend does not save on the way.
 
 ## Inspect, save, execute
 
@@ -309,6 +347,7 @@ adapters/my-adapter/
     tokenizer.json / tokenizer_config.json / other tokenizer files
 runs/my-training/
     RUN_ID.json
+    RUN_ID/              while it trains: what `--resume` needs
 ```
 
 The MoE backend's native adapter artifact contains only the trainable LoRA tensors identified by the runtime's own structural
@@ -330,8 +369,8 @@ the adapter onto another base. With an older
 experts4bit-qlora the manifest stays `backend-adapter/1`, and no fact is filled in from a default. The dense executor
 writes `/1`. `loggetta inspect --adapter DIR` verifies a directory and prints what it records.
 
-For MoE, this is **native experts4bit-qlora adapter data, not a PEFT `save_pretrained` artifact** and not an exact training
-resume checkpoint. Save time is reported separately from measured training-step time. A failed export marks the
+For MoE, this is **native experts4bit-qlora adapter data, not a PEFT `save_pretrained` artifact**. A finished adapter cannot be trained
+further with `--resume`: the optimizer's state goes with the saves. Save time is reported separately from measured training-step time. A failed export marks the
 run `SAVE_FAILED`; failed integrity checks do not produce an adapter presented as a successful result.
 
 The development [dense executor](DENSE.md) exports PEFT linear LoRA adapters instead. `load_adapter` dispatches by

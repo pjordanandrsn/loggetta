@@ -27,8 +27,8 @@ def _parse_fixed(items):
     return out
 
 
-def _common(p):
-    p.add_argument("model", help="hub id or local snapshot directory")
+def _common(p, resume=False):
+    p.add_argument("model", nargs="?" if resume else None, help="hub id or local snapshot directory")
     p.add_argument("--revision")
     p.add_argument("--dataset", help="Hub dataset ID or local JSON/JSONL/CSV/Parquet/TXT file")
     p.add_argument("--dataset-config", help="Hub dataset configuration")
@@ -124,6 +124,19 @@ def _recipe(a, data: dict):
         return split, encoded.profile, recipe
 
 
+def _only_resume(parser, argv, a) -> None:
+    """Refuse, by name, whatever stands beside ``--resume``: an interrupted run goes on as it was planned."""
+    unset = object()
+    given = vars(parser.parse_args(list(argv)[1:], argparse.Namespace(**{x.dest: unset for x in parser._actions if x.dest != "help"})))
+    names = {x.dest: x.option_strings[-1] if x.option_strings else x.dest for x in parser._actions}
+    more = [names[k] for k, v in given.items() if v is not unset and k in names and k not in ("resume", "save_minutes", "help")
+            and not (k == "model" and v is None)]
+    if more:
+        parser.error(f"--resume goes on with a run as it was planned; leave out {', '.join(more)}, or start a new run")
+    if a.save_minutes == 0:
+        parser.error("a run that goes on keeps saving: --save-minutes 0 is for a new one")
+
+
 def _plan(a):
     """Cheapest checks first: the workload and the dataset (read and tokenized, no weights), then the model's config,
     then the plan."""
@@ -131,6 +144,8 @@ def _plan(a):
     from .execution import load_observations
 
     data = None
+    if Path(a.model).expanduser().is_dir():                      # a run may go on from another folder
+        a.model = str(Path(a.model).expanduser().absolute())
     if a.dataset:
         source = a.dataset
         if Path(source).expanduser().exists() or source.startswith((".", "~", "/")):
@@ -193,11 +208,12 @@ def _plan(a):
 EXIT_CODES = {"OK": 0, "UNMEASURED": 4}
 EXIT_HELP = ("exit codes (execute, train): 0 trained and checked; 4 trained, but the device check took no driver sample "
              "(status UNMEASURED, e.g. under WSL2: see the receipt's measured.driver_unmeasured); 1 any other status "
-             "(ALARM, SAVE_FAILED, SAVED_V1, ...); 2 a refused or invalid plan. inspect --torch-index: 3 no torch build fits.")
+             "(ALARM, SAVE_FAILED, SAVED_V1, ...); 2 a refused or invalid plan, or a run that cannot go on. inspect --torch-index: 3 no torch build fits.")
 
 
 def main(argv=None) -> int:
     from .measure import provenance
+    from .saving import MINUTES, checked_minutes
 
     began = time.time()
     prov = {**provenance(), "taken": "at process start, before the measured code was imported"}
@@ -231,13 +247,27 @@ def main(argv=None) -> int:
     pe.add_argument("--prompt-tokens", type=int, default=None, help="serve: prompt tokens per request (default 1024)")
     pe.add_argument("--new-tokens", type=int, default=None, help="serve: tokens decoded per request (default 64)")
     pt = sub.add_parser("train", help="plan, then execute a feasible plan through its backend and write a receipt")
-    _common(pt)
+    _common(pt, resume=True)
+    pt.add_argument("--resume", metavar="OUT/RUN_ID", help="go on with the interrupted run in this folder, alone or with --save-minutes: "
+                    "everything else is the run's own")
     pt.add_argument("--out", default="receipts", help="receipt directory")
     pt.add_argument("--adapter-out", help="fresh adapter directory (default: OUT/RUN_ID/adapter)")
     for x in (pe, pt):
         x.add_argument("--hours", type=float, help="how long a run with --dataset may take: the forecast, made in its first minutes, "
                        "says when it is longer. Nothing is stopped or changed")
+        x.add_argument("--save-minutes", type=float, help="save a training run's state about this often in OUT/RUN_ID, so that it can go "
+                       "on after an interruption (default 30; 0 saves nothing)")
     a = ap.parse_args(argv)
+    if getattr(a, "save_minutes", None) is not None:
+        try:
+            checked_minutes(a.save_minutes)
+        except ValueError as e:
+            ap.error(f"--save-minutes: {e}")
+    if a.cmd == "train":
+        if a.resume:
+            _only_resume(pt, sys.argv[1:] if argv is None else argv, a)
+        elif a.model is None:
+            pt.error("the following arguments are required: model")
 
     if a.cmd == "inspect" and a.adapter:
         from . import read_adapter_manifest
@@ -280,6 +310,12 @@ def main(argv=None) -> int:
             print(json.dumps(t.to_dict(), indent=1, default=str) if a.json else "\nModel\n  " + t.summary())
         return 0
 
+    if a.cmd == "train" and a.resume:
+        from .execution import resume
+
+        return _finish(lambda: resume(a.resume, save_minutes=a.save_minutes, prov=prov, started=began),
+                       str(Path(a.resume).expanduser().absolute().parent))
+
     if a.cmd == "execute":
         from .plan import ExecutionPlan
 
@@ -304,11 +340,11 @@ def main(argv=None) -> int:
     print(p.render())
     if p.status != "feasible":
         return 2
-    from .execution import PlanNotExecutable, execute, summarize
-    from .pace import OutOfMemory
+    from .execution import execute
 
     print(f"\nExecuting the selected plan through backend {p.selected.backend}...")
-    try:
+
+    def run():
         inputs = None
         if p.workload.kind == "serve":
             inputs = {k: getattr(a, k) for k in ("arena", "calib", "prompt_tokens", "new_tokens")
@@ -317,15 +353,36 @@ def main(argv=None) -> int:
             inputs = {"started": began, "hours": a.hours}
         elif a.hours:
             raise ValueError("--hours needs a run planned from --dataset: only that one measures itself and makes a forecast")
-        receipt = execute(p, out_dir=a.out, adapter_dir=a.adapter_out, seed=a.seed, prov=prov, inputs=inputs)
+        minutes = a.save_minutes
+        if p.workload.kind == "serve":
+            if minutes:
+                raise ValueError("--save-minutes is for training")
+        elif minutes is None:
+            minutes = MINUTES
+        return execute(p, out_dir=a.out, adapter_dir=a.adapter_out, seed=a.seed, prov=prov, inputs=inputs, save_minutes=minutes)
+
+    return _finish(run, a.out)
+
+
+def _finish(run, out) -> int:
+    """Run, print the receipt's summary and where it is, and say in the exit code how it went."""
+    from .execution import PlanNotExecutable, summarize
+    from .pace import OutOfMemory
+    from .runstate import StateRefused
+
+    try:
+        receipt = run()
     except PlanNotExecutable as e:
         print(f"not executable: {e}", file=sys.stderr)
+        return 2
+    except StateRefused as e:
+        print(f"cannot go on: {e}", file=sys.stderr)
         return 2
     except (ValueError, OSError, OutOfMemory) as e:
         print(f"execution failed: {e}", file=sys.stderr)
         return 1
     print("\n" + summarize(receipt))
-    print(f"\nreceipt: {a.out}/{receipt['run_id']}.json")
+    print(f"\nreceipt: {out}/{receipt['run_id']}.json")
     return EXIT_CODES.get(receipt["status"], 1)
 
 

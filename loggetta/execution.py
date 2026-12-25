@@ -13,6 +13,7 @@ Schema ``execution-receipt/1``; field names follow experts4bit-qlora's benchmark
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import time
@@ -150,7 +151,8 @@ def available_before_load(plan: ExecutionPlan, log=print) -> dict | None:
 
 
 def execute(plan: ExecutionPlan, *, out_dir: str | None = None, seed: int | None = None, log=print,
-            prov: dict | None = None, hardware=None, adapter_dir: str | None = None, inputs: dict | None = None) -> dict:
+            prov: dict | None = None, hardware=None, adapter_dir: str | None = None, inputs: dict | None = None,
+            save_minutes: float | None = None, saves=None) -> dict:
     """Run ``plan`` through its backend and return the receipt (written to ``out_dir`` when given).
 
     Raises ``PlanNotExecutable``, before anything is loaded, for a refused plan (with the refusal's reasons), a
@@ -158,12 +160,17 @@ def execute(plan: ExecutionPlan, *, out_dir: str | None = None, seed: int | None
     replaces probing this machine), or a ``seed`` other than the plan's own. ``inputs`` are the executor's run inputs beyond the plan (a serve run's arena,
     calibration file and request shape). ``prov`` is :func:`measure.provenance` taken at process start (the CLI does);
     without it, provenance is taken here and is only as good as the claim that nothing changed on disk since the code
-    was imported."""
+    was imported. ``save_minutes`` makes a training run save its state about that often in ``out_dir/run_id``, from where
+    :func:`resume` goes on; None or 0 saves nothing. ``saves`` is that folder, already open, and is :func:`resume`'s."""
     if plan.status != "feasible":
         raise PlanNotExecutable("refused plan: " + "; ".join(plan.refusal.get("reasons", ())))
     if seed is not None and plan.workload.seed not in (None, seed):
         raise PlanNotExecutable(f"this plan's rows are in the order of seed {plan.workload.seed}: for seed {seed}, make a new plan with it")
     seed = plan.workload.seed if plan.workload.seed is not None else seed or 0
+    if save_minutes is not None:
+        from .saving import checked_minutes
+
+        checked_minutes(save_minutes)
     backend = _backend(plan.selected.backend)
     run = _executor(backend, plan.workload.kind)
     check_here(plan, hardware)
@@ -174,43 +181,85 @@ def execute(plan: ExecutionPlan, *, out_dir: str | None = None, seed: int | None
     s = plan.selected.setup
     shape = (f"c{plan.workload.context_len}x{plan.workload.concurrency}" if plan.workload.kind == "serve"
              else f"t{plan.workload.tokens_per_microbatch}")
-    run_id = (f"{model_short}-{backend.run_tag(s)}"
-              f"-{shape}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{uuid.uuid4().hex[:8]}")
-    target = str(Path(adapter_dir) if adapter_dir is not None else Path(out_dir or "runs") / run_id / "adapter")
-    # every executor takes run_id explicitly (the experts4bit trainer writes it into a backend-adapter/2 manifest); a
-    # signature check would silently drop it behind a wrapper that hides the parameter
-    before = available_before_load(plan, log)
-    result = run(plan, seed=seed, log=log, adapter_dir=target, run_id=run_id, **(inputs or {}))
-    receipt = {
-        "schema": RECEIPT_SCHEMA, "run_id": run_id, "status": result["status"], "backend": backend.NAME,
-        "model": plan.model, "workload": {**plan.workload.__dict__,
-                                          "tokens_per_microbatch": plan.workload.tokens_per_microbatch},
-        "setup": s, "hardware": plan.hardware, "plan": plan.to_dict(),
-        "measured": result["measured"], "correctness": result["correctness"], "engaged": result["engaged"],
-        "data": result["data"], "comparison": compare(plan, result["measured"]),
-        "provenance": {**prov, "runtime_seconds": time.time() - t0, "seed": seed,
-                       "changed_during_run": changed_since(prov)},
-    }
-    if env_check is not None:
-        receipt["provenance"]["estimate_env"] = env_check
-    graded = grade_load_bound(plan, before, result["measured"])
-    if graded is not None:
-        receipt["load_bound"] = graded
-    if "artifacts" in result:
-        receipt["artifacts"] = result["artifacts"]
-    if "artifact_error" in result:
-        receipt["artifact_error"] = result["artifact_error"]
-    if result.get("pace"):
-        receipt["pace"] = pace = dict(result["pace"])
-        pace["actual_seconds"] = time.time() - ((inputs or {}).get("started") or t0)
-        if not pace["chosen_way_held"]:      # the planned way failed part-way: what it reached is no peak to learn from
+    run_id = saves.run_id if saves is not None else (
+        f"{model_short}-{backend.run_tag(s)}-{shape}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{uuid.uuid4().hex[:8]}")
+    folder = Path(out_dir or "runs") / run_id
+    target = str(Path(adapter_dir) if adapter_dir is not None else folder / "adapter")
+    if save_minutes and saves is None:
+        if plan.workload.kind in getattr(backend, "SAVES", ()):
+            from .saving import Saves
+
+            saves = Saves.new(folder, plan, seed=seed, run_id=run_id, adapter_dir=target, minutes=save_minutes, log=log)
+        else:
+            log(f"The {backend.NAME} backend does not save its state on the way: interrupted, this run would start over.")
+    with saves or contextlib.nullcontext():
+        # every executor takes run_id explicitly (the experts4bit trainer writes it into a backend-adapter/2 manifest); a
+        # signature check would silently drop it behind a wrapper that hides the parameter
+        before = available_before_load(plan, log)
+        try:
+            result = run(plan, seed=seed, log=log, adapter_dir=target, run_id=run_id, **(inputs or {}),
+                         **({} if saves is None else {"saves": saves}))
+        except BaseException:
+            _where_saved(saves, log)
+            raise
+        receipt = {
+            "schema": RECEIPT_SCHEMA, "run_id": run_id, "status": result["status"], "backend": backend.NAME,
+            "model": plan.model, "workload": {**plan.workload.__dict__,
+                                              "tokens_per_microbatch": plan.workload.tokens_per_microbatch},
+            "setup": s, "hardware": plan.hardware, "plan": plan.to_dict(),
+            "measured": result["measured"], "correctness": result["correctness"], "engaged": result["engaged"],
+            "data": result["data"], "comparison": compare(plan, result["measured"]),
+            "provenance": {**prov, "runtime_seconds": time.time() - t0, "seed": seed,
+                           "changed_during_run": changed_since(prov)},
+        }
+        if env_check is not None:
+            receipt["provenance"]["estimate_env"] = env_check
+        graded = grade_load_bound(plan, before, result["measured"])
+        if graded is not None:
+            receipt["load_bound"] = graded
+        for key in ("artifacts", "artifact_error", "saves", "continued"):
+            if key in result:
+                receipt[key] = result[key]
+        continued = (receipt.get("continued") or {}).get("times", 0)
+        if result.get("pace"):
+            receipt["pace"] = pace = dict(result["pace"])
+            pace["actual_seconds"] = time.time() - ((inputs or {}).get("started") or t0)
+        # no peak to learn from: the planned way failed part-way, or this start saw only some of the updates
+        if continued or (result.get("pace") and not pace["chosen_way_held"]):
             receipt["licensed_for"] = ["context", "host_growth", "baseline"]
-    receipt = shareable.record(receipt)         # no local path in a shared record (provenance, model, adapter, notes)
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-        with open(os.path.join(out_dir, f"{run_id}.json"), "w") as f:
-            json.dump(receipt, f, indent=1, sort_keys=True, default=str)
+        receipt = shareable.record(receipt)     # no local path in a shared record (provenance, model, adapter, notes)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+            with open(os.path.join(out_dir, f"{run_id}.json"), "w") as f:
+                json.dump(receipt, f, indent=1, sort_keys=True, default=str)
+        if saves is not None:
+            if (result.get("artifacts") or {}).get("adapter") and result["status"] != "SAVE_FAILED":
+                saves.finish()
+            else:
+                _where_saved(saves, log)
     return receipt
+
+
+def _where_saved(saves, log) -> None:
+    """Said last when a run ends without its adapter: what is left of it, and how it goes on."""
+    done = saves.newest_update() if saves is not None else None
+    if done is not None:
+        log(f"The run is saved up to update {done} of {saves.plan.workload.steps} in {saves.path}. To go on: "
+            f"train --resume {saves.path}", flush=True)
+
+
+def resume(folder, *, save_minutes: float | None = None, log=print, prov: dict | None = None, hardware=None,
+           started: float | None = None) -> dict:
+    """Go on with the interrupted run in ``folder`` (``out_dir/run_id``) and return its receipt, as :func:`execute` does. The plan,
+    the seed and the adapter's place are the run's own. :class:`runstate.StateRefused` when there is nothing to go on from, or
+    when what is there now would not be the same run."""
+    from .saving import Saves
+
+    saves = Saves.open(folder, minutes=save_minutes, log=log)
+    with saves:
+        chosen = (saves.plan.provenance or {}).get("choice")
+        return execute(saves.plan, out_dir=str(saves.path.parent), seed=saves.seed, log=log, prov=prov, hardware=hardware,
+                       adapter_dir=str(saves.adapter_dir), inputs={"started": started} if chosen else None, saves=saves)
 
 
 def load_observations(path: str | None) -> list:
@@ -253,7 +302,15 @@ def summarize(receipt: dict) -> str:
                  f"last third {c['loss_last_third_mean']:.4f}; finite={c['all_finite']}",
                  f"  integrity  sampled frozen {frozen_kind} bytes unchanged={c[f'frozen_{frozen_kind}_bytes_unchanged']}; "
                  f"adapters moved={c['adapters_moved']}"]
-    pace = receipt.get("pace")
+    pace, again = receipt.get("pace"), (receipt.get("continued") or {}).get("times", 0)
+    if again:
+        at = ", ".join(map(str, receipt["continued"]["at_updates"]))
+        rows.append(f"  continued  {again} time(s), after update {at} of {receipt['continued']['updates']}: step times come from "
+                    f"{again + 1} starts, load, memory and link from the last")
+    if receipt.get("saves"):
+        done = receipt["saves"]
+        rows.append(f"  saves      {done['count']}, {done['seconds']:.1f} s and {done['bytes'] / GiB:.2f} GiB written"
+                    + (" since the last start" if again else ""))
     if pace:
         from .choose import describe
         from .plan import Workload
@@ -262,7 +319,7 @@ def summarize(receipt: dict) -> str:
         for u in pace["ways"] if len(pace["ways"]) > 1 else ():
             w = Workload(micro_batch=u["micro_batch"], grad_accum=u["parts"], loop=u["loop"])
             rows.append(f"  updates    {u['from_update']} to {u['to_update']}: {describe(w)} ({u['why']})")
-        rows.append(f"  time       {clock_text(pace['actual_seconds'])} from start to saved adapter" + "".join(
+        rows.append(f"  time       {clock_text(pace['actual_seconds'])} from {'the last start' if again else 'start'} to saved adapter" + "".join(
             f"; forecast after update {f['after_update']}: {clock_text(f['total_seconds'])}"
             + (", saving not counted" if f["saves_seconds"] is None else "") for f in pace["forecasts"]))
         out = pace["out_of_memory"]

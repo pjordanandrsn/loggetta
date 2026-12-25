@@ -359,7 +359,12 @@ The native adapter serializer lives in `backends/experts4bit_adapters.py`. The r
 identifies trainable adapter tensors and the runtime's recipe rebuilds the recorded setup. Serialization uses
 safetensors plus a manifest and tokenizer files. No full model state_dict, frozen base weights, optimizer state,
 or private training-example text is included. The public `load_adapter` function delegates to that backend helper.
-It is a native artifact, not a PEFT conversion or an exact training-resume checkpoint.
+It is a native artifact, not a PEFT conversion.
+
+What an interrupted run needs is kept apart from it, in the run's own folder, and deleted once the adapter is whole. `runstate.py` writes
+and reads one save: adapter tensors, optimizer state, random states and the position, one tensor at a time. `saving.py` decides when to
+save, checks what makes it the same run, and records each start. Neither knows a backend; a backend that supports them lists its
+workloads in `SAVES`. The user's side is in [TRAINING.md](TRAINING.md#if-it-is-interrupted).
 
 **0.3.0.** With `--dataset`, the data is now read, validated and tokenized before planning, and the plan carries the
 resulting `data_profile`. `Workload` gains the optional fields `epochs`, `lr_schedule` and `warmup_steps`, and
