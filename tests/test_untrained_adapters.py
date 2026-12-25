@@ -63,13 +63,18 @@ def untouched(tensors) -> list:
 
 
 @pytest.mark.parametrize("keep", [1, 2])
-def test_kept_layers_train_their_attention_or_the_run_stops(train, grouped_on_cpu, keep):  # noqa: F811
+def test_kept_layers_train_their_attention_or_the_run_stops(train, grouped_on_cpu, monkeypatch, keep):  # noqa: F811
     """experts4bit-qlora 0.49.0 to 0.60.0 gave the attention adapters of kept layers no gradient, and the run said OK."""
-    rc, said, tensors, _ = train("--fix", f"keep_moe_layers={keep}", kernel="grouped_nf4")
+    from experts4bit_qlora.engines import moe_keep
+
+    monkeypatch.setattr(moe_keep, "_experts_offloaded", lambda layer: False)        # it keeps layers on a card only, and here is none
+    monkeypatch.setitem(moe_keep.MOE_KEEP_STATS, "layers", 0)
+    rc, said, tensors, _ = train("--experts", "device", "--fix", f"keep_moe_layers={keep}", kernel="grouped_nf4")
+    assert moe_keep.MOE_KEEP_STATS["layers"] == keep, said[-2000:]                  # else nothing was tested
     if rc == 0:
         assert not untouched(tensors)
     else:
-        assert f"after update 1, {4 * keep} of 24 {STILL}" in said and "layers.3.self_attn" in said and tensors is None
+        assert f"after update 1, {4 * keep} of 24 {STILL}: model.layers.{4 - keep}.self_attn" in said and tensors is None
 
 
 def test_the_run_stops_and_says_which_and_what_to_do(train, no_gradient):
