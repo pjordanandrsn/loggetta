@@ -751,7 +751,7 @@ def _training_price(topology, setup: dict, optimizer: str, parts: tuple, card_by
     with torch.device("meta"):        # it builds the adapters to size them; without this they are real, take seconds and draw random numbers
         fp = estimate_qlora_footprint(topology, full, tokens_per_microbatch=max(parts), optimizer=optimizer, **more)
     lines = [(i.name, i.where, i.bytes, i.basis, i.detail) for i in fp.items]
-    unmodelled = tuple(u for u in fp.unmodelled if not u.startswith("a layer-major step with micro-batches shorter"))    # priced: held_at_once
+    unmodelled = tuple(u for u in fp.unmodelled if "micro-batches shorter than" not in u)       # each length of the run is priced: held_at_once
     if not fp.refusals and setup.get("expert_kernel") == "grouped_nf4":
         if not e4b_prices_gnf4_backward():
             line = _gnf4_backward_line(topology, setup, max(parts), lines)
