@@ -230,7 +230,7 @@ def probe(gpu) -> BackendStatus:
 
 #: the ``QLoRASetup`` fields that change how a step is computed and not what it learns. A field missing here counts as learned, so a new
 #: one enters the recipe's digest until someone decides otherwise.
-COMPUTED = ("expert_residency", "pin", "expert_kernel", "dgrad", "keep_moe_layers")
+COMPUTED = ("expert_residency", "pin", "expert_kernel", "dgrad", "keep_moe_layers", "keep_layers_under_gb", "output_kept")
 
 
 def candidates(topology, workload, constraints, status: BackendStatus) -> list:

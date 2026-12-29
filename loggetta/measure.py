@@ -193,6 +193,9 @@ E4B_VALUE_KNOBS = (
     # grouped-nf4-gemm's tile heights for the input gradient and the prefill
     "E4B_BACKWARD_PREFETCH", "E4B_BACKWARD_INDEX_CACHE", "E4B_DOWN_SKIP", "E4B_ROUTE_PLAN_REUSE", "E4B_EXPERT_ADAPTER",
     "E4B_LORA_INIT", "E4B_HYBRID_TRAIN_GATHER", "GNF4_DGRAD_TILE_RULE", "GNF4_PREFILL_TILE_MAX",
+    # experts4bit-qlora 0.61.0's room for the driver, which takes card memory from the run, and grouped-nf4-gemm 0.54.0's one
+    # upload of a grouping's tables
+    "E4B_DRIVER_MARGIN_MIB", "GNF4_ONE_UPLOAD",
 )
 #: a name with one of these as a whole "_"-separated word names a credential: its value is NEVER recorded or hashed, even
 #: if it is ever added to E4B_VALUE_KNOBS by mistake (a test also keeps it off that list). "TOKENS" (a count) is not one
