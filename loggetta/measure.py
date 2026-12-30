@@ -199,6 +199,8 @@ E4B_VALUE_KNOBS = (
     # the same two's switches for padded training batches: the attention without the padding's mask, the experts without its places,
     # and the size from which an expert's weights are decoded once
     "E4B_TRAIN_PAD_MASK", "E4B_TRAIN_PAD_EXPERTS", "GNF4_DECODED_FROM_ROWS",
+    # the peak under which its trainer keeps whole decoder layers instead of recomputing them
+    "E4B_TRAIN_KEEP_LAYERS_GB",
 )
 #: a name with one of these as a whole "_"-separated word names a credential: its value is NEVER recorded or hashed, even
 #: if it is ever added to E4B_VALUE_KNOBS by mistake (a test also keeps it off that list). "TOKENS" (a count) is not one
