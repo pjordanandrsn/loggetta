@@ -196,6 +196,9 @@ E4B_VALUE_KNOBS = (
     # experts4bit-qlora 0.61.0's room for the driver, which takes card memory from the run, and grouped-nf4-gemm 0.54.0's one
     # upload of a grouping's tables
     "E4B_DRIVER_MARGIN_MIB", "GNF4_ONE_UPLOAD",
+    # the same two's switches for padded training batches: the attention without the padding's mask, the experts without its places,
+    # and the size from which an expert's weights are decoded once
+    "E4B_TRAIN_PAD_MASK", "E4B_TRAIN_PAD_EXPERTS", "GNF4_DECODED_FROM_ROWS",
 )
 #: a name with one of these as a whole "_"-separated word names a credential: its value is NEVER recorded or hashed, even
 #: if it is ever added to E4B_VALUE_KNOBS by mistake (a test also keeps it off that list). "TOKENS" (a count) is not one
