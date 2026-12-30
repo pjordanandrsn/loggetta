@@ -89,6 +89,9 @@ runs, and the run says how long it will take.
   measured yet. `adamw_8bit` never made one.
 - A refused plan with a smaller last update no longer ends in an error.
 - In a container, free host memory is the smaller of what the limit leaves and what the machine has.
+- In many containers a run that had trained ended with `UNMEASURED` and exit code 4: the driver lists the process under the number it has
+  outside, and the run looked for its own. It now finds itself by 194 MiB that it takes from the card for a moment before the load. Where
+  the driver lists nothing, as under WSL2, the run still says `UNMEASURED`.
 
 ### Checked
 

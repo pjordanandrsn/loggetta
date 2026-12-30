@@ -532,6 +532,8 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     time.sleep(2 * smi.interval)                          # let the sampler see the end state
     meas["driver_process_peak_bytes"] = smi.peak or None
     meas["driver_samples"] = smi.samples
+    if getattr(smi, "found_by_block", False):             # listed under the host's process number (measure.DriverMemorySampler._find)
+        meas["driver_found_by_block"] = True
     unmeasured = driver_unmeasured(smi, is_cuda)
     if unmeasured:
         meas["driver_unmeasured"] = unmeasured
