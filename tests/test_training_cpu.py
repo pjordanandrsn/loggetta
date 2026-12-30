@@ -81,13 +81,15 @@ def test_command_to_saved_and_reloaded_adapter(base, monkeypatch, capsys, expert
         assert not torch.equal(first(ids).logits, tuned)                     # the adapter is what changed the model
 
 
-def test_a_long_run_measures_itself_and_survives_running_out_of_memory(base, monkeypatch, capsys):
+@pytest.mark.parametrize("keep_at, planned_ran_out", [(0, True), (float("inf"), False)], ids=["the-planned-way", "a-faster-one"])
+def test_a_long_run_measures_itself_and_survives_running_out_of_memory(base, monkeypatch, capsys, keep_at, planned_ran_out):
     """The command with the experts in host memory: measured on its own updates, and one that fails half done is done again."""
     from transformers.models.qwen3_moe import modeling_qwen3_moe as q
 
-    from loggetta import cli, hardware
+    from loggetta import cli, hardware, pace as pace_of_run
     from loggetta.backends import experts4bit_train
 
+    monkeypatch.setattr(pace_of_run, "KEEP_AT", keep_at)                       # whether the trial of the next way counts as faster: not this machine's clock
     real, state = q.Qwen3MoeAttention.forward, {"calls": 0, "failed": 0}
     update = experts4bit_train.train_update
 
@@ -122,8 +124,10 @@ def test_a_long_run_measures_itself_and_survives_running_out_of_memory(base, mon
     first, second = pace["forecasts"]
     assert first["after_update"] < 12 and second["after_update"] == 64 and pace["actual_seconds"] > second["elapsed_seconds"]
     assert "CUDA out of memory. Tried to allocate 1 MiB." in pace["errors"][0]["error"]
-    # the planned way failed part-way: the peak it reached is nothing to learn from, for the budget or for the next plan
-    assert receipt["licensed_for"] == ["context", "host_growth", "baseline"]
+    # The planned way failed part-way: the peak it reached is nothing to learn from, for the budget or for the next plan. Where the run had changed to
+    # a faster way before, and that one failed, the record holds the planned way's own peak, and it stands.
+    assert pace["chosen_way_held"] == (not planned_ran_out)
+    assert receipt.get("licensed_for") == (["context", "host_growth", "baseline"] if planned_ran_out else None)
     for text in ("New forecast: ", "Forecast: ", "more than the 0.0001 h you gave", "Out of memory in update 61", "ran out: 1 in training, 0 while"):
         assert text in said.out
 

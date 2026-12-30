@@ -28,7 +28,7 @@ The code and the tests are the source of truth; this file says where things live
   v0.45.0, origin/main `7b3b6aa5`, and grouped-nf4-gemm (gnf4) v0.37.0, origin/main `c6455de`, inspected on
   2026-10-04.
 - The interfaces in section 4 are released: e4b 0.48.0 and gnf4 0.39.0 first shipped them, and `min_hot_rows` and
-  `usable_buckets` followed in e4b 0.49.0, the floor Loggetta requires.
+  `usable_buckets` followed in e4b 0.49.0. Loggetta 0.8.0 requires e4b 0.61.0 and gnf4 0.54.0.
 
 ## 1. What the two packages already were (from the code, not the READMEs)
 

@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Exactly the lowest versions that pyproject.toml allows. Until those are on the index: the two branches they are released from.
+  RUNTIME: >-
+    experts4bit-qlora[train,fast]@git+https://github.com/pjordanandrsn/experts4bit-qlora@release/0.61.0-draft
+    grouped-nf4-gemm@git+https://github.com/pjordanandrsn/grouped-nf4-gemm@release/0.54.0
+
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -21,13 +27,6 @@ jobs:
           - python-version: "3.12"
             extras: "test,experts4bit"
             lane: "released backend"
-          # both backends from their main branches: what the next release will run on. Removed when its floors are set
-          - python-version: "3.12"
-            extras: "test"
-            lane: "backend main"
-            backend: >-
-              experts4bit-qlora[train,fast]@git+https://github.com/pjordanandrsn/experts4bit-qlora@main
-              grouped-nf4-gemm@git+https://github.com/pjordanandrsn/grouped-nf4-gemm@main
     name: test (${{ matrix.python-version }}, ${{ matrix.lane }})
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +36,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          if [ -n "${{ matrix.backend }}" ]; then python -m pip install ${{ matrix.backend }}; fi
+          python -m pip install $RUNTIME
           python -m pip install -e ".[${{ matrix.extras }}]"
           python -m pip freeze | grep -i -E "^(experts4bit|grouped-nf4|torch|transformers|bitsandbytes|peft)"
       - name: Test
@@ -55,7 +54,7 @@ jobs:
           pytest -q -rs tests/test_absmax_digest.py | tee absmax-digest.out
           grep -q "3 passed" absmax-digest.out && ! grep -q -i "skipped" absmax-digest.out
 
-  # a job of its own, so that its red never stands in front of another failure. Removed with the "backend main" lane
+  # a job of its own, so that its red never stands in front of another failure
   table:
     runs-on: ubuntu-24.04
     name: the table of choices on file is tested, not skipped
@@ -67,8 +66,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "experts4bit-qlora[train,fast]@git+https://github.com/pjordanandrsn/experts4bit-qlora@main" \
-            "grouped-nf4-gemm@git+https://github.com/pjordanandrsn/grouped-nf4-gemm@main"
+          python -m pip install $RUNTIME
           python -m pip install -e ".[test]"
       - name: The table on file is what is chosen
         run: |

@@ -55,8 +55,6 @@ def test_a_small_card_gets_4bit_attention_and_the_run_works(tmp_path, grouped_on
     capsys.readouterr()
     rc = cli.main(["train", *command, *card(needs - 1), "--out", str(base / "runs"), "--adapter-out", str(base / "adapter")])
     said = capsys.readouterr()
-    if rc and "attention projections are quantized differently" in said.out + said.err:
-        pytest.skip("the installed experts4bit-qlora cannot load Qwen3-MoE with attention in 4 bits; 0.61.0 can")
     assert rc == 0, said.out[-3000:] + said.err[-3000:]
     receipt = json.loads(next((base / "runs").glob("*.json")).read_text())
     assert receipt["status"] == "OK" and len(receipt["correctness"]["losses"]) == 2 and receipt["correctness"]["adapters_moved"]
