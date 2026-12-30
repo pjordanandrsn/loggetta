@@ -81,6 +81,7 @@ runs, and the run says how long it will take.
 - Qwen3-MoE trains again where the plan puts attention in 4 bits. With experts4bit-qlora 0.57.0 to 0.60.0, every earlier Loggetta stopped at
   the load.
 - The plan prices a smaller last update too. It can need more memory than a full one.
+- Offline, a plan finds the size of a model on this disk again. With huggingface_hub 2 it did not when the model's README had not been fetched.
 - The plan counts the optimizer's copy as the largest group it updates at once, not as all adapters.
 - Pricing a setup no longer draws random weights: plans are much faster and leave torch's random state alone.
 - With `adamw`, the default, the optimizer step made a passing copy as large as all adapters, which no plan counted. It is now at most

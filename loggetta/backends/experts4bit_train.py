@@ -62,18 +62,17 @@ def _stored_expert_tensors(base) -> dict:
 
 def _expert_digest(model, layers=(0, -1)) -> dict:
     """sha256 of the frozen expert bytes as stored (packed codes + absmax, fp32 or double-quantized) of a few stacks,
-    wherever they live (device or host home)."""
+    wherever they live: on the card, or in the host home. With a home, the card holds a passing copy: none, the whole
+    stack, or, after an update that ran in one part, only the experts its tokens went to. That copy is never read."""
     import torch
     from experts4bit_qlora import ExpertsNbit, offload_handles
 
     bases = [m for m in model.modules() if isinstance(m, ExpertsNbit)]
-    handles = list(offload_handles(model))                      # one per layer under host residency, else empty
+    homes = {id(h.base): h.home for h in offload_handles(model)}    # one per layer under host residency, else empty
     out = {}
     for li in layers:
-        base = bases[li]
-        tensors = _stored_expert_tensors(base)
-        if tensors["gate_up_proj"].numel() == 0 and handles:   # offloaded: the bytes are in the host home
-            tensors = dict(handles[li].home)
+        home = homes.get(id(bases[li]))
+        tensors = _stored_expert_tensors(bases[li]) if home is None else dict(home)
         sha = hashlib.sha256()
         for n in sorted(tensors):
             if tensors[n] is not None:
@@ -239,11 +238,11 @@ def _base_files(plan) -> str | None:
     """experts4bit-qlora's fingerprint of the base's files; None while they are not on this disk, or with a release that has none."""
     try:
         from experts4bit_qlora.resume import base_fingerprint
-        from huggingface_hub import snapshot_download
+
+        from ..model import local_snapshot
 
         model = plan.model["model"]
-        return base_fingerprint(model if os.path.isdir(model) else snapshot_download(
-            model, revision=plan.model.get("revision"), local_files_only=True))
+        return base_fingerprint(model if os.path.isdir(model) else str(local_snapshot(model, plan.model.get("revision"))))
     except (ImportError, OSError, ValueError):
         return None
 
