@@ -52,7 +52,7 @@ jobs:
         if: matrix.lane == 'released backend'
         run: |
           pytest -q -rs tests/test_absmax_digest.py | tee absmax-digest.out
-          grep -q "3 passed" absmax-digest.out && ! grep -q -i "skipped" absmax-digest.out
+          grep -q "4 passed" absmax-digest.out && ! grep -q -i "skipped" absmax-digest.out
 
   # a job of its own, so that its red never stands in front of another failure
   table:
