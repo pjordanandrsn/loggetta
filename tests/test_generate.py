@@ -54,6 +54,8 @@ def test_a_mixture_of_experts(tmp_path, grouped_on_cpu, monkeypatch, capsys, fix
     said = capsys.readouterr()
     if rc and "attention projections are quantized differently" in said.out + said.err:
         pytest.skip("the installed experts4bit-qlora cannot load Qwen3-MoE with attention in 4 bits; 0.61.0 can")
+    if rc and "train_experts=false" in fix and "there is nothing for it to train through" in said.out + said.err:
+        pytest.skip("the installed experts4bit-qlora refuses the fused kernel for experts that are not trained; 0.61.0 runs it")
     assert rc == 0, said.out[-3000:] + said.err[-3000:]
     writes_what_it_says(load_adapter(str(base / "adapter"), device="cpu"), torch.tensor([[2, 3, 4, 5, 9, 10, 7, 11, 12]]), 6)
 
