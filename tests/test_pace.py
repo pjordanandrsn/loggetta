@@ -515,3 +515,20 @@ def test_memory_that_runs_out_inside_the_optimizer_step_stops_the_run(tiny, monk
     monkeypatch.setattr(torch.optim.AdamW, "step", step)
     with pytest.raises(OutOfMemory, match="inside the optimizer step of update 1: some weights have changed"):
         trained(*tiny, [Way(2, 4, "stock", 100), Way(1, 8, "stock", 90)], monkeypatch)
+
+
+def test_the_summary_says_when_a_way_finished_no_update():
+    """It read "updates 17 to 16" for a way that ran out of memory in the first update it was given."""
+    from loggetta.execution import summarize
+
+    way = {"grad_accum": 2, "parts": 2, "loop": "stock"}
+    ways = [{**way, "micro_batch": 4, "from_update": 1, "to_update": 16, "why": "chosen"},
+            {**way, "micro_batch": 2, "from_update": 17, "to_update": 16, "why": "out of memory in update 17"},
+            {**way, "micro_batch": 1, "from_update": 17, "to_update": 20, "why": "out of memory in update 17"}]
+    text = summarize({"run_id": "r", "status": "OK", "comparison": {},
+                      "measured": {"s_per_step_median": 1.0, "timed_steps": 1, "tokens_per_s": 1.0},
+                      "pace": {"ways": ways, "actual_seconds": 60.0, "forecasts": [], "out_of_memory": {"any": True, "training": 2, "probe": 0, "trial": 0}},
+                      "correctness": {"losses": [1.0, 0.5], "loss_first_third_mean": 1.0, "loss_last_third_mean": 0.5, "all_finite": True,
+                                      "frozen_expert_bytes_unchanged": True, "adapters_moved": True}})
+    said = [line.split(":")[0].split(None, 1)[1] for line in text.splitlines() if line.startswith("  updates ")]
+    assert said == ["1 to 16", "17, not finished", "17 to 20"]

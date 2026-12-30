@@ -89,18 +89,20 @@ class DriverMemorySampler:
         torch = sys.modules.get("torch")
         if not self._smi or torch is None or not torch.cuda.is_initialized():
             return
-        try:
-            before = self._listed()
-            if not before or self._pid in before:
+        for _ in range(3):                                                   # the driver may be busy, or an answer lost
+            try:
+                before = self._listed()
+                if not before or self._pid in before:
+                    return
+                with driver_block(torch.cuda.current_device()):
+                    during = self._listed()
+                after = self._listed()
+            except (subprocess.SubprocessError, OSError, AttributeError):
+                continue
+            moved = [p for p, held in during.items() if held - before.get(p, held) == held - after.get(p, held) == BLOCK]
+            if len(moved) == 1:
+                self._pid, self.found_by_block = moved[0], True
                 return
-            with driver_block(torch.cuda.current_device()):
-                during = self._listed()
-            after = self._listed()
-        except (subprocess.SubprocessError, OSError, AttributeError):
-            return
-        moved = [p for p, held in during.items() if held - before.get(p, held) == held - after.get(p, held) == BLOCK]
-        if len(moved) == 1:
-            self._pid, self.found_by_block = moved[0], True
 
     def _read(self):
         return self._listed().get(self._pid)

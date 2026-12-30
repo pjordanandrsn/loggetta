@@ -81,6 +81,23 @@ def test_a_driver_that_gives_no_block_never_stops_the_run(monkeypatch, error):
     assert not s.found_by_block and s.samples == 0
 
 
+def test_one_lost_answer_does_not_leave_the_run_unmeasured(monkeypatch):
+    card = Card(monkeypatch, [("2960789", 104)], during=[("2960789", 298)])
+    asked = []
+
+    @contextlib.contextmanager
+    def busy_once(device):
+        asked.append(device)
+        if len(asked) == 1:
+            raise OSError("cuMemAlloc_v2 ended with 2")
+        with card.block(device):
+            yield
+
+    monkeypatch.setattr(measure, "driver_block", busy_once)
+    s = sampled()
+    assert (len(asked), s.found_by_block, s.peak) == (2, True, 104 * MIB)
+
+
 @pytest.mark.parametrize("initialized", [False, None])
 def test_no_card_is_touched_before_the_program_uses_one(monkeypatch, initialized):
     card = Card(monkeypatch, [("77", 900)], initialized=initialized)

@@ -320,7 +320,8 @@ def summarize(receipt: dict) -> str:
 
         for u in pace["ways"] if len(pace["ways"]) > 1 else ():
             w = Workload(micro_batch=u["micro_batch"], grad_accum=u["parts"], loop=u["loop"])
-            rows.append(f"  updates    {u['from_update']} to {u['to_update']}: {describe(w)} ({u['why']})")
+            did = f"{u['from_update']} to {u['to_update']}" if u["to_update"] >= u["from_update"] else f"{u['from_update']}, not finished"
+            rows.append(f"  updates    {did}: {describe(w)} ({u['why']})")
         rows.append(f"  time       {clock_text(pace['actual_seconds'])} from {'the last start' if again else 'start'} to saved adapter" + "".join(
             f"; forecast after update {f['after_update']}: {clock_text(f['total_seconds'])}"
             + (", saving not counted" if f["saves_seconds"] is None else "") for f in pace["forecasts"]))
