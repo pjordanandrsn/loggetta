@@ -14,7 +14,7 @@ runs, and the run says how long it will take.
   updates give a warning, with the `--epochs` that would reach 50.
 - **The way it runs comes from the machine.** Every way to split and place an update is priced; of those that should fit, the one
   measurements rank fastest is taken, and the plan shows the rest. [docs/CHOICES.md](docs/CHOICES.md) lists made-up machines from 8 to 80 GB.
-  They rest on estimates: none has run them.
+  They rest on estimates: none has run them. Four real cards, from 12 to 32 GB, were timed: [docs/TIMES.md](docs/TIMES.md).
   - `--micro-batch`, `--experts` and the new `--loop` still fix a part of it by hand.
   - Frozen weights go to 4 bits only when nothing else fits. Where that would be faster, the plan says how to ask for it.
   - At least 1 GiB of host memory is left free.
@@ -31,8 +31,8 @@ runs, and the run says how long it will take.
   trial runs out of memory, the run goes back to the way it had.
 - **An interrupted run goes on.** A run saves about every 30 minutes, and `loggetta train --resume OUT/RUN_ID` goes on from the last save.
   It prints that line when it starts.
-  - On a CPU a continued run ends with the same bytes as one never stopped. On a card this is not measured yet, and a real power cut and
-    network disks have not been tried.
+  - On a CPU a continued run ends with the same bytes as one never stopped. On an RTX 3060 a killed run went on and finished, and
+    its losses stayed within 0.008 of an undisturbed run's. A real power cut and network disks have not been tried.
   - It refuses to go on with another model, other rows, another seed, other learning rates or other adapter settings, and names what differs.
     It goes on from any folder, also after the run's own folder was moved.
   - The disk needs room for three saves beside the adapter, checked before the first update. The final adapter is read back before it gets

@@ -16,12 +16,12 @@ loggetta train Qwen/Qwen3-30B-A3B --dataset rows.jsonl
 
 | Your card | What it picks | 1,750 short examples, start to saved adapter |
 | :--- | :--- | ---: |
-| 12 GB | 2 parts, layer by layer, experts in host memory | TO MEASURE |
-| 16 GB | in one go, experts in host memory | TO MEASURE |
-| 24 GB | 2 parts, experts on the card | TO MEASURE |
-| 32 GB | in one go, experts on the card | TO MEASURE |
+| 12 GB | 2 parts, layer by layer, experts in host memory | 45 and 51 min |
+| 16 GB | in one go, experts in host memory | 34 and 44 min |
+| 24 GB | 2 parts, experts on the card | 10 and 17 min |
+| 32 GB | in one go, experts on the card | 8 min |
 
-The times are for rows of 1,024 tokens. Longer rows were not timed. The test: <https://github.com/pjordanandrsn/loggetta/blob/main/docs/TIMES.md>
+Two times are two machines with the same card; the 32 GB card was timed on one. The rows had 1,024 tokens. Longer rows were not timed. The test: <https://github.com/pjordanandrsn/loggetta/blob/main/docs/TIMES.md>
 
 What it picks comes from estimates. More machines: <https://github.com/pjordanandrsn/loggetta/blob/main/docs/CHOICES.md>
 
@@ -53,7 +53,8 @@ need `--packing concat` with chat or Alpaca data. The runtime's capability regis
 
 ## Limits
 
-- A plan is an estimate. Memory can still run out. The one for layer by layer, the 12 GB pick, has not been checked on a card yet.
+- A plan is an estimate. Memory can still run out. On the 24 GB cards 0.8 to 1 GiB was free at the peak. If another program takes that, the
+  run starts over by itself with the experts in host memory.
 - A lower loss does not mean better answers: score the adapter on your own task. The 100 tool calls in our timing test are a check, not a
   score.
 - One card, MoE models, Linux with NVIDIA CUDA. No multi-GPU, no server.

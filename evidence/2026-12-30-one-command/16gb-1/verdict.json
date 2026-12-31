@@ -1,0 +1,1319 @@
+{
+ "automatic": {
+  "alive_seconds": 2653.819383580936,
+  "card": {
+   "another_program": {},
+   "busy_samples": 2340,
+   "clock_mhz": 1005.0,
+   "hottest_c": 96.0,
+   "watts": 113.525
+  },
+  "card_peak_mib": 9955,
+  "card_unanswered": 0,
+  "code": 0,
+  "device_peak_bytes": 9133766144,
+  "ending": null,
+  "host_held_peak_bytes": 24895344640,
+  "host_required_peak_bytes": 24895275008,
+  "last_line": "receipt: local: Qwen3-30B-A3B-host-grouped_nf4-t8192-20261230T204834Z-97f67b96.json",
+  "loss": {
+   "branch": "chunked",
+   "calls": {
+    "chunked_calls": 115,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 0,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "chunk_tokens": 512,
+   "gate_bytes": null,
+   "logits_width": 151936,
+   "source": "experts4bit_qlora CHUNKED_LM_LOSS_STATS, counted over this run's training loop"
+  },
+  "median_step_seconds": 23.203335165977478,
+  "memory_lines": [],
+  "options": [],
+  "paths": {
+   "adapters": {
+    "grouped_mm": 0,
+    "loop": 17777,
+    "padded": 0,
+    "padded_bucketed": 4015
+   },
+   "buckets": {
+    "admitted": 0,
+    "byte_refused": 17777,
+    "too_big": 0
+   },
+   "gradients": {
+    "decoded": 0,
+    "dense": 0,
+    "grouped_mm": 0,
+    "kernel": 10752,
+    "loop": 0
+   },
+   "loss": {
+    "chunked_calls": 115,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 1,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "optimizer_step": {
+    "peak_before": 9133766144,
+    "raised_to": null,
+    "steps": 106
+   },
+   "rotary": {
+    "calls": 10896,
+    "patched_modules": 1
+   }
+  },
+  "planned_device_bytes": 13064924441,
+  "planned_host_bytes": 24964497408,
+  "rc": 0,
+  "seconds": 2654.607185384026,
+  "stuck": false,
+  "system_kills": [
+   0,
+   0
+  ],
+  "way": {
+   "attn_4bit": false,
+   "experts": "host",
+   "grad_accum": 1,
+   "loop": "stock",
+   "micro_batch": 8,
+   "ways": [
+    {
+     "from_update": 1,
+     "loop": "stock",
+     "micro_batch": 8,
+     "to_update": 5,
+     "why": "chosen"
+    },
+    {
+     "from_update": 6,
+     "loop": "layer_major",
+     "micro_batch": 4,
+     "to_update": 9,
+     "why": "trial"
+    },
+    {
+     "from_update": 10,
+     "loop": "stock",
+     "micro_batch": 8,
+     "to_update": 106,
+     "why": "back: the trial took 1.01 times as long"
+    }
+   ]
+  }
+ },
+ "bars": {
+  "choice": {
+   "automatic_seconds": 2654.607185384026,
+   "card": {
+    "automatic": {
+     "another_program": {},
+     "busy_samples": 2340,
+     "clock_mhz": 1005.0,
+     "hottest_c": 96.0,
+     "watts": 113.525
+    },
+    "finalist": {
+     "another_program": {},
+     "busy_samples": 2350,
+     "clock_mhz": 990.0,
+     "hottest_c": 96.0,
+     "watts": 113.5
+    }
+   },
+   "finalist_against_its_screen": {
+    "screen_says_seconds": 2840.1951120466692,
+    "screen_says_updates_seconds": 2383.7979106903076,
+    "times": 1.0225867744152255,
+    "took_seconds": 2648.820800426998,
+    "updates_took_seconds": 2437.6402163505554
+   },
+   "finalist_seconds": 2648.820800426998,
+   "ratio": 1.002184513560183,
+   "verdict": "PASS"
+  },
+  "forecast": {
+   "after_update": 9,
+   "error": -0.01494431431940002,
+   "later_forecasts": [],
+   "said_seconds": 2614.935901211109,
+   "true_seconds": 2654.607185384026,
+   "verdict": "PASS"
+  },
+  "memory": {
+   "counts": {
+    "any": false,
+    "probe": 0,
+    "training": 0,
+    "trial": 0
+   },
+   "verdict": "PASS"
+  },
+  "recipe": {
+   "faults": {},
+   "verdict": "PASS"
+  },
+  "result": {
+   "adapter": 0.05533499087804274,
+   "base": 0.1993574638880651,
+   "rows": 64,
+   "verdict": "PASS"
+  }
+ },
+ "finalist": {
+  "group": "host",
+  "loop": "stock",
+  "median_step_seconds": 22.921133756637573,
+  "micro_batch": 8,
+  "options": [
+   "--micro-batch",
+   "8",
+   "--loop",
+   "stock",
+   "--experts",
+   "host",
+   "--fix",
+   "attn_4bit=false"
+  ],
+  "refused": [],
+  "screen": ""
+ },
+ "finalist_run": {
+  "alive_seconds": 2647.1880151031073,
+  "card": {
+   "another_program": {},
+   "busy_samples": 2350,
+   "clock_mhz": 990.0,
+   "hottest_c": 96.0,
+   "watts": 113.5
+  },
+  "card_peak_mib": 9955,
+  "card_unanswered": 0,
+  "code": 0,
+  "device_peak_bytes": 9133004288,
+  "ending": null,
+  "host_held_peak_bytes": 25494433792,
+  "host_required_peak_bytes": 25494355968,
+  "last_line": "receipt: local: Qwen3-30B-A3B-host-grouped_nf4-t8192-20261230T213823Z-0060448c.json",
+  "loss": {
+   "branch": "chunked",
+   "calls": {
+    "chunked_calls": 108,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 0,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "chunk_tokens": 512,
+   "gate_bytes": null,
+   "logits_width": 151936,
+   "source": "experts4bit_qlora CHUNKED_LM_LOSS_STATS, counted over this run's training loop"
+  },
+  "median_step_seconds": 23.3849356174469,
+  "memory_lines": [],
+  "options": [
+   "--micro-batch",
+   "8",
+   "--loop",
+   "stock",
+   "--experts",
+   "host",
+   "--fix",
+   "attn_4bit=false"
+  ],
+  "paths": {
+   "adapters": {
+    "grouped_mm": 0,
+    "loop": 17998,
+    "padded": 0,
+    "padded_bucketed": 2738
+   },
+   "buckets": {
+    "admitted": 0,
+    "byte_refused": 17998,
+    "too_big": 0
+   },
+   "gradients": {
+    "decoded": 0,
+    "dense": 0,
+    "grouped_mm": 0,
+    "kernel": 10368,
+    "loop": 0
+   },
+   "loss": {
+    "chunked_calls": 108,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 1,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "optimizer_step": {
+    "peak_before": 9133004288,
+    "raised_to": null,
+    "steps": 106
+   },
+   "rotary": {
+    "calls": 10368,
+    "patched_modules": 1
+   }
+  },
+  "planned_device_bytes": 13064924441,
+  "planned_host_bytes": 24964497408,
+  "rc": 0,
+  "seconds": 2648.820800426998,
+  "stuck": false,
+  "system_kills": [
+   0,
+   0
+  ],
+  "way": {
+   "attn_4bit": false,
+   "experts": "host",
+   "grad_accum": 1,
+   "loop": "stock",
+   "micro_batch": 8,
+   "ways": [
+    {
+     "from_update": 1,
+     "loop": "stock",
+     "micro_batch": 8,
+     "to_update": 106,
+     "why": "chosen"
+    }
+   ]
+  }
+ },
+ "first_use": {
+  "install": {
+   "exit": 0,
+   "gpu": "NVIDIA RTX A4000, 595.112.07",
+   "refusal": null,
+   "seconds": 347,
+   "torch_index": "cu130",
+   "verdict": "PASS",
+   "versions": {
+    "bitsandbytes": "0.51.0",
+    "experts4bit-qlora": "0.61.0",
+    "grouped-nf4-gemm": "0.54.0",
+    "loggetta": "0.8.0",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.1"
+   }
+  }
+ },
+ "looks_wrong": [],
+ "no_finalist": null,
+ "optimizer_test": {
+  "tests": [
+   "PASSED test_optimizer_copy.py::test_on_a_card[dtype0]",
+   "PASSED test_optimizer_copy.py::test_on_a_card[dtype1]"
+  ],
+  "verdict": "PASS"
+ },
+ "pins": {
+  "card": [
+   "NVIDIA RTX A4000",
+   "595.112.07",
+   "16376",
+   "1",
+   "3",
+   "16"
+  ],
+  "card_bytes": 16752181248,
+  "link": {
+   "link_h2d_gbps": 11.9252467054105,
+   "link_h2d_probe": "256 MiB pinned x5, median"
+  },
+  "ram_gib": 85.34,
+  "versions": {
+   "accelerate": "1.16.0",
+   "annotated-doc": "0.0.7",
+   "annotated-types": "0.9.0",
+   "anyio": "4.17.0",
+   "bitsandbytes": "0.51.0",
+   "click": "8.5.1",
+   "cuda-bindings": "13.5.1",
+   "cuda-pathfinder": "1.10.0",
+   "cuda-toolkit": "13.0.3.0",
+   "datasets": "5.2.0",
+   "dill": "0.4.1",
+   "experts4bit-qlora": "0.61.0",
+   "filelock": "4.6.1",
+   "fsspec": "2026.9.0",
+   "grouped-nf4-gemm": "0.54.0",
+   "h11": "0.16.0",
+   "hf-xet": "1.8.2",
+   "httpcore2": "2.18.4",
+   "httpx2": "2.18.4",
+   "huggingface-hub": "2.9.0",
+   "idna": "3.22",
+   "jinja2": "3.1.6",
+   "kernels": "0.19.3",
+   "loggetta": "0.8.0",
+   "markdown-it-py": "4.4.0",
+   "markupsafe": "3.0.3",
+   "mdurl": "0.1.2",
+   "mpmath": "1.3.0",
+   "multiprocess": "0.70.19",
+   "networkx": "3.6.1",
+   "numpy": "2.4.6",
+   "nvidia-cublas": "13.1.1.3",
+   "nvidia-cuda-cupti": "13.0.85",
+   "nvidia-cuda-nvrtc": "13.0.88",
+   "nvidia-cuda-runtime": "13.0.96",
+   "nvidia-cudnn-cu13": "9.24.0.43",
+   "nvidia-cufft": "12.0.0.61",
+   "nvidia-cufile": "1.15.1.6",
+   "nvidia-curand": "10.4.0.35",
+   "nvidia-cusolver": "12.0.4.66",
+   "nvidia-cusparse": "12.6.3.3",
+   "nvidia-cusparselt-cu13": "0.8.1",
+   "nvidia-nccl-cu13": "2.30.7",
+   "nvidia-nvjitlink": "13.5.79",
+   "nvidia-nvshmem-cu13": "3.4.5",
+   "nvidia-nvtx": "13.0.85",
+   "packaging": "26.4",
+   "pandas": "3.1.2",
+   "peft": "0.22.0",
+   "pip": "26.3.1",
+   "psutil": "7.2.2",
+   "pyarrow": "27.0.0",
+   "pydantic": "2.14.4",
+   "pydantic-core": "2.50.5",
+   "pygments": "2.21.1",
+   "python-dateutil": "4.0.0",
+   "pyyaml": "6.0.5",
+   "regex": "2026.12.32",
+   "rich": "15.0.0",
+   "safetensors": "0.8.0",
+   "setuptools": "78.1.0",
+   "shellingham": "1.5.4",
+   "sympy": "1.14.0",
+   "tokenizers": "0.23.3",
+   "tomlkit": "0.15.3",
+   "torch": "2.14.1+cu130",
+   "tqdm": "4.70.2",
+   "transformers": "5.27.1",
+   "triton": "3.8.0",
+   "truststore": "0.10.5",
+   "typer": "0.34.0",
+   "typing-extensions": "4.16.0",
+   "typing-inspection": "0.4.5",
+   "tzdata": "2026.6",
+   "xxhash": "4.1.0"
+  }
+ },
+ "run_id": "lgc3-a4000-1",
+ "schema": "lgc/1",
+ "screens": {
+  "attention": {
+   "first": [
+    {
+     "device_peak_bytes": 7812539392,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 8,
+     "optimizer_step_peak_bytes": 4864753152,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 510,
+       "padded": 0,
+       "padded_bucketed": 66
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 510,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 288,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 3,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 288,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      21.09305167198181,
+      21.085309267044067,
+      22.74119257926941
+     ]
+    },
+    {
+     "device_peak_bytes": 7148077568,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 4869924864,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 0,
+       "padded_bucketed": 1440
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 9,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 720,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      35.000991344451904,
+      23.830628633499146,
+      23.760287523269653
+     ]
+    }
+   ],
+   "second": [
+    {
+     "device_peak_bytes": 7147094528,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 4867823104,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 8,
+       "padded": 0,
+       "padded_bucketed": 2296
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 8,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      22.036922693252563,
+      23.54501485824585,
+      23.71297001838684,
+      24.251259088516235,
+      24.201964616775513,
+      23.81746220588684
+     ]
+    },
+    {
+     "device_peak_bytes": 7815073792,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 8,
+     "optimizer_step_peak_bytes": 4863686656,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 1004,
+       "padded": 0,
+       "padded_bucketed": 148
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 1004,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 6,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 576,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      21.778077363967896,
+      22.707480669021606,
+      22.810117483139038,
+      22.785324573516846,
+      22.681849718093872,
+      22.649250268936157
+     ]
+    }
+   ]
+  },
+  "host": {
+   "first": [
+    {
+     "device_peak_bytes": 9126503424,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 8,
+     "optimizer_step_peak_bytes": 6174039040,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 516,
+       "padded": 0,
+       "padded_bucketed": 60
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 516,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 288,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 3,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 288,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      30.30549669265747,
+      19.02000403404236,
+      20.82220768928528
+     ]
+    },
+    {
+     "device_peak_bytes": 7989017088,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 6188909056,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 6,
+       "padded": 0,
+       "padded_bucketed": 1146
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 6,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 6,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 576,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      22.962490797042847,
+      24.097256422042847,
+      24.51831340789795
+     ]
+    },
+    {
+     "device_peak_bytes": 7079998464,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 2,
+     "optimizer_step_peak_bytes": 6178838016,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 0,
+       "padded_bucketed": 2304
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      29.782191514968872,
+      30.596524715423584,
+      30.90373206138611
+     ]
+    },
+    {
+     "device_peak_bytes": 7424025600,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 1,
+     "optimizer_step_peak_bytes": 6186469888,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 4608,
+       "padded_bucketed": 0
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 2304,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 24,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 2304,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      49.194360971450806,
+      47.59146165847778,
+      47.9829318523407
+     ]
+    },
+    {
+     "device_peak_bytes": 8458824192,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 6185968640,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 6,
+       "padded": 0,
+       "padded_bucketed": 1434
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 6,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 9,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 720,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      33.572314500808716,
+      22.83876919746399,
+      22.98197031021118
+     ]
+    },
+    {
+     "device_peak_bytes": 7980637696,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 2,
+     "optimizer_step_peak_bytes": 6189618688,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 0,
+       "padded_bucketed": 2304
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      22.64707350730896,
+      24.82835626602173,
+      24.972510814666748
+     ]
+    },
+    {
+     "device_peak_bytes": 8410792960,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 1,
+     "optimizer_step_peak_bytes": 6188564992,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 4608,
+       "padded_bucketed": 0
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 2304,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 24,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 2304,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      31.425997257232666,
+      32.91374492645264,
+      33.10082221031189
+     ]
+    }
+   ],
+   "second": [
+    {
+     "device_peak_bytes": 7985674752,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 6184489472,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 40,
+       "padded": 0,
+       "padded_bucketed": 2264
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 40,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      24.23035740852356,
+      25.46432065963745,
+      25.929412126541138,
+      25.591988563537598,
+      25.88066029548645,
+      25.6019229888916
+     ]
+    },
+    {
+     "device_peak_bytes": 8463630336,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 6193533440,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 34,
+       "padded": 0,
+       "padded_bucketed": 2270
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 34,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      21.27212929725647,
+      22.84081220626831,
+      23.072359085083008,
+      23.177664756774902,
+      23.6480770111084,
+      23.281903743743896
+     ]
+    },
+    {
+     "device_peak_bytes": 9127341056,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 8,
+     "optimizer_step_peak_bytes": 6183097856,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 1030,
+       "padded": 0,
+       "padded_bucketed": 122
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 1030,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 6,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 576,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      20.76943826675415,
+      22.761747360229492,
+      22.921133756637573,
+      23.553382396697998,
+      22.59977889060974,
+      23.745895862579346
+     ]
+    }
+   ]
+  }
+ },
+ "tool_calls": {
+  "adapter": 65,
+  "base": 53,
+  "by_step": [
+   {
+    "held": [
+     [
+      300
+     ],
+     [
+      301
+     ],
+     [
+      302
+     ],
+     [
+      303
+     ],
+     [
+      304
+     ],
+     [
+      305
+     ],
+     [
+      306
+     ],
+     [
+      307
+     ]
+    ],
+    "id": "api-5714",
+    "largest": 27.125,
+    "layers": 48,
+    "tokens": 308,
+    "worst_difference": 3.15625
+   },
+   {
+    "held": [
+     [
+      443
+     ],
+     [
+      444
+     ],
+     [
+      445
+     ],
+     [
+      446
+     ],
+     [
+      447
+     ],
+     [
+      448
+     ],
+     [
+      449
+     ],
+     [
+      450
+     ]
+    ],
+    "id": "api-9460",
+    "largest": 27.625,
+    "layers": 48,
+    "tokens": 451,
+    "worst_difference": 1.0625
+   },
+   {
+    "held": [
+     [
+      299
+     ],
+     [
+      300
+     ],
+     [
+      301
+     ],
+     [
+      302
+     ],
+     [
+      303
+     ],
+     [
+      304
+     ],
+     [
+      305
+     ],
+     [
+      306
+     ]
+    ],
+    "id": "api-5024",
+    "largest": 28.375,
+    "layers": 48,
+    "tokens": 307,
+    "worst_difference": 2.65625
+   },
+   {
+    "held": [
+     [
+      655
+     ],
+     [
+      656
+     ],
+     [
+      657
+     ],
+     [
+      658
+     ],
+     [
+      659
+     ],
+     [
+      660
+     ],
+     [
+      661
+     ],
+     [
+      662
+     ]
+    ],
+    "id": "api-11140",
+    "largest": 29.25,
+    "layers": 48,
+    "tokens": 663,
+    "worst_difference": 1.875
+   },
+   {
+    "held": [
+     [
+      374
+     ],
+     [
+      375
+     ],
+     [
+      376
+     ],
+     [
+      377
+     ],
+     [
+      378
+     ],
+     [
+      379
+     ],
+     [
+      380
+     ],
+     [
+      381
+     ]
+    ],
+    "id": "api-4093",
+    "largest": 24.625,
+    "layers": 48,
+    "tokens": 382,
+    "worst_difference": 2.40625
+   }
+  ],
+  "items": 100
+ },
+ "verdict": "READ"
+}

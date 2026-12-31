@@ -1,0 +1,624 @@
+{
+ "bars": {
+  "cut": {
+   "counts": {
+    "any": true,
+    "probe": 0,
+    "training": 3,
+    "trial": 0
+   },
+   "cut": {
+    "after_optimizer_steps": 8,
+    "granted_bytes": 8462270976,
+    "needed_bytes": 8462270976
+   },
+   "faults": [],
+   "verdict": "PASS",
+   "ways": [
+    {
+     "device_peak_bytes": 8462270976,
+     "from_update": 1,
+     "loop": "layer_major",
+     "micro_batch": 4,
+     "parts": 2,
+     "to_update": 8,
+     "why": "chosen"
+    },
+    {
+     "device_peak_bytes": 7980562944,
+     "from_update": 9,
+     "loop": "layer_major",
+     "micro_batch": 2,
+     "parts": 4,
+     "to_update": 16,
+     "why": "out of memory in update 9"
+    },
+    {
+     "device_peak_bytes": 7754253312,
+     "from_update": 17,
+     "loop": "stock",
+     "micro_batch": 4,
+     "parts": 2,
+     "to_update": 16,
+     "why": "out of memory in update 17"
+    },
+    {
+     "device_peak_bytes": 7089312768,
+     "from_update": 17,
+     "loop": "stock",
+     "micro_batch": 2,
+     "parts": 4,
+     "to_update": 20,
+     "why": "out of memory in update 17"
+    }
+   ]
+  },
+  "killed": {
+   "faults": [],
+   "killed_after": 5,
+   "saves": [
+    "update-000000",
+    "update-000001"
+   ],
+   "verdict": "PASS",
+   "went_on_after": [
+    1
+   ]
+  },
+  "tight": {
+   "counts": {
+    "any": false,
+    "probe": 0,
+    "training": 0,
+    "trial": 0
+   },
+   "end": {
+    "memory.current": "105071869952",
+    "memory.events": "low 0\nhigh 0\nmax 41277\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "129565196288",
+    "memory.peak": "129565200384",
+    "memory.swap.current": "0",
+    "memory.swap.max": "0"
+   },
+   "faults": [],
+   "free_gib": 25.99911117553711,
+   "held_peak_gib": 23.18825912475586,
+   "limit_gib": 120.6669921875,
+   "start": {
+    "memory.current": "129557602304",
+    "memory.events": "low 0\nhigh 0\nmax 3866\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "129565196288",
+    "memory.peak": "129565196288",
+    "memory.swap.current": "0",
+    "memory.swap.max": "0"
+   },
+   "verdict": "PASS"
+  }
+ },
+ "first_use": {
+  "install": {
+   "exit": 0,
+   "gpu": "NVIDIA GeForce RTX 3060, 620.73.04",
+   "refusal": null,
+   "seconds": 293,
+   "torch_index": "cu130",
+   "verdict": "PASS",
+   "versions": {
+    "bitsandbytes": "0.51.0",
+    "experts4bit-qlora": "0.61.0",
+    "grouped-nf4-gemm": "0.54.0",
+    "loggetta": "0.8.0",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.1"
+   }
+  }
+ },
+ "largest_loss_difference_from_tight": {
+  "cut": 0.010863327493517497,
+  "killed": 0.0077686694099234
+ },
+ "looks_wrong": [],
+ "losses": {
+  "cut": [
+   0.18800382910330604,
+   0.10455235222290302,
+   0.0637943798907891,
+   0.05489829772899689,
+   0.06543097401782326,
+   0.03396800229472391,
+   0.042265745154336884,
+   0.05499509265621236,
+   0.02898890712792624,
+   0.042961492117886475,
+   0.03428434689015454,
+   0.016458103748872896,
+   0.038706719365389615,
+   0.05147312917145484,
+   0.03907266912857692,
+   0.049266839341726154,
+   0.04854884476705566,
+   0.03372449910102209,
+   0.029767613752112496,
+   0.015865061432123184
+  ],
+  "killed": [
+   0.18800382910330604,
+   0.10898132802083574,
+   0.062290853344350375,
+   0.05594288641718072,
+   0.07376390666118653,
+   0.03630819736739223,
+   0.03550595501927953,
+   0.05323964479627876,
+   0.026003123740950713,
+   0.03460724936111977,
+   0.03256838564832832,
+   0.01217441898274483,
+   0.03674099060789997,
+   0.053854861680199116,
+   0.04054343303044637,
+   0.04904921645841871,
+   0.04768559309581897,
+   0.030454731666215575,
+   0.02972718746014783,
+   0.012202427722513676
+  ],
+  "tight": [
+   0.18800382910330604,
+   0.10640651398691638,
+   0.06409380485385245,
+   0.05877897253548595,
+   0.07629430151134076,
+   0.03924768278375268,
+   0.03463329941426453,
+   0.05534315571148762,
+   0.02843575049856944,
+   0.03227401742417561,
+   0.031512582476699545,
+   0.011561086361890658,
+   0.03417172740275304,
+   0.05416575890097476,
+   0.034022355377674104,
+   0.05022036160031954,
+   0.048934437285931665,
+   0.031580126005234105,
+   0.021958518050224432,
+   0.008844152092933655
+  ]
+ },
+ "optimizer_test": {
+  "tests": [
+   "PASSED test_optimizer_copy.py::test_on_a_card[dtype0]",
+   "PASSED test_optimizer_copy.py::test_on_a_card[dtype1]"
+  ],
+  "verdict": "PASS"
+ },
+ "pins": {
+  "card": [
+   "NVIDIA GeForce RTX 3060",
+   "620.73.04",
+   "12288",
+   "1",
+   "3",
+   "16"
+  ],
+  "card_bytes": 12510101504,
+  "link": {
+   "link_h2d_gbps": 11.981081318563161,
+   "link_h2d_probe": "256 MiB pinned x5, median"
+  },
+  "ram_gib": 120.67,
+  "versions": {
+   "accelerate": "1.16.0",
+   "annotated-doc": "0.0.7",
+   "annotated-types": "0.9.0",
+   "anyio": "4.17.0",
+   "bitsandbytes": "0.51.0",
+   "click": "8.5.1",
+   "cuda-bindings": "13.5.1",
+   "cuda-pathfinder": "1.10.0",
+   "cuda-toolkit": "13.0.3.0",
+   "datasets": "5.2.0",
+   "dill": "0.4.1",
+   "experts4bit-qlora": "0.61.0",
+   "filelock": "4.6.1",
+   "fsspec": "2026.9.0",
+   "grouped-nf4-gemm": "0.54.0",
+   "h11": "0.16.0",
+   "hf-xet": "1.8.2",
+   "httpcore2": "2.18.4",
+   "httpx2": "2.18.4",
+   "huggingface-hub": "2.8.0",
+   "idna": "3.22",
+   "jinja2": "3.1.6",
+   "kernels": "0.19.3",
+   "loggetta": "0.8.0",
+   "markdown-it-py": "4.4.0",
+   "markupsafe": "3.0.3",
+   "mdurl": "0.1.2",
+   "mpmath": "1.3.0",
+   "multiprocess": "0.70.19",
+   "networkx": "3.6.1",
+   "numpy": "2.4.6",
+   "nvidia-cublas": "13.1.1.3",
+   "nvidia-cuda-cupti": "13.0.85",
+   "nvidia-cuda-nvrtc": "13.0.88",
+   "nvidia-cuda-runtime": "13.0.96",
+   "nvidia-cudnn-cu13": "9.24.0.43",
+   "nvidia-cufft": "12.0.0.61",
+   "nvidia-cufile": "1.15.1.6",
+   "nvidia-curand": "10.4.0.35",
+   "nvidia-cusolver": "12.0.4.66",
+   "nvidia-cusparse": "12.6.3.3",
+   "nvidia-cusparselt-cu13": "0.8.1",
+   "nvidia-nccl-cu13": "2.30.7",
+   "nvidia-nvjitlink": "13.5.79",
+   "nvidia-nvshmem-cu13": "3.4.5",
+   "nvidia-nvtx": "13.0.85",
+   "packaging": "26.4",
+   "pandas": "3.1.2",
+   "peft": "0.22.0",
+   "pip": "26.3.1",
+   "psutil": "7.2.2",
+   "pyarrow": "27.0.0",
+   "pydantic": "2.14.4",
+   "pydantic-core": "2.50.5",
+   "pygments": "2.21.1",
+   "python-dateutil": "4.0.0",
+   "pyyaml": "6.0.5",
+   "regex": "2026.12.32",
+   "rich": "15.0.0",
+   "safetensors": "0.8.0",
+   "setuptools": "78.1.0",
+   "shellingham": "1.5.4",
+   "sympy": "1.14.0",
+   "tokenizers": "0.23.3",
+   "tomlkit": "0.15.3",
+   "torch": "2.14.1+cu130",
+   "tqdm": "4.70.2",
+   "transformers": "5.27.1",
+   "triton": "3.8.0",
+   "truststore": "0.10.5",
+   "typer": "0.33.0",
+   "typing-extensions": "4.16.0",
+   "typing-inspection": "0.4.5",
+   "tzdata": "2026.6",
+   "xxhash": "4.1.0"
+  }
+ },
+ "run_id": "lgc2-3060-x-r1",
+ "runs": {
+  "cut": {
+   "alive_seconds": 757.3506325400003,
+   "card_peak_mib": 9191,
+   "card_unanswered": 0,
+   "code": 0,
+   "device_peak_bytes": 8462270976,
+   "ending": null,
+   "host_held_peak_bytes": 24857440256,
+   "host_required_peak_bytes": 24878411776,
+   "last_line": "receipt: local: Qwen3-30B-A3B-host-grouped_nf4-t4096-20261230T154141Z-61140158.json",
+   "loss": {
+    "branch": "chunked",
+    "calls": {
+     "chunked_calls": 70,
+     "eval_chunked_calls": 0,
+     "eval_stock_calls": 0,
+     "patched": 0,
+     "runtime_refusals": 0,
+     "small_calls": 0,
+     "stock_calls": 0,
+     "updates_chunked": 0,
+     "updates_whole": 0
+    },
+    "chunk_tokens": 512,
+    "gate_bytes": null,
+    "logits_width": 151936,
+    "source": "experts4bit_qlora CHUNKED_LM_LOSS_STATS, counted over this run's training loop"
+   },
+   "median_step_seconds": 30.685062408447266,
+   "memory_lines": [
+    "Out of memory in update 9 with 4 row(s) at a time, 2 parts, layer by layer. It is done again, whole, with 2 row(s) at a time, 4 parts, layer by layer. The error: OutOfMemoryError: CUDA out of memory. Tried to allocate 256.00 MiB. GPU 0 has a total capacity of 11.65 GiB of which 3.75 GiB is free. Inc",
+    "Out of memory in update 17 with 2 row(s) at a time, 4 parts, layer by layer. It is done again, whole, with 4 row(s) at a time, 2 parts. The error: OutOfMemoryError: CUDA out of memory. Tried to allocate 270.00 MiB. GPU 0 has a total capacity of 11.65 GiB of which 3.73 GiB is free. Including non-PyTo",
+    "Out of memory in update 17 with 4 row(s) at a time, 2 parts. It is done again, whole, with 2 row(s) at a time, 4 parts. The error: OutOfMemoryError: CUDA out of memory. Tried to allocate 258.00 MiB. GPU 0 has a total capacity of 11.65 GiB of which 3.80 GiB is free. Including non-PyTorch memory, this",
+    "updates    9 to 16: 2 row(s) at a time, 4 parts, layer by layer (out of memory in update 9)",
+    "updates    17 to 16: 4 row(s) at a time, 2 parts (out of memory in update 17)"
+   ],
+   "options": [],
+   "paths": {
+    "adapters": {
+     "grouped_mm": 0,
+     "loop": 81,
+     "padded": 192,
+     "padded_bucketed": 12575
+    },
+    "buckets": {
+     "admitted": 0,
+     "byte_refused": 81,
+     "too_big": 0
+    },
+    "cut": {
+     "after_optimizer_steps": 8,
+     "granted_bytes": 8462270976,
+     "needed_bytes": 8462270976
+    },
+    "gradients": {
+     "decoded": 0,
+     "dense": 0,
+     "grouped_mm": 0,
+     "kernel": 5952,
+     "loop": 0
+    },
+    "loss": {
+     "chunked_calls": 70,
+     "eval_chunked_calls": 0,
+     "eval_stock_calls": 0,
+     "patched": 1,
+     "runtime_refusals": 0,
+     "small_calls": 0,
+     "stock_calls": 0,
+     "updates_chunked": 0,
+     "updates_whole": 0
+    },
+    "optimizer_step": {
+     "peak_before": 8462270976,
+     "raised_to": null,
+     "steps": 20
+    },
+    "rotary": {
+     "calls": 6424,
+     "patched_modules": 1
+    }
+   },
+   "planned_device_bytes": 11814183065,
+   "planned_host_bytes": 24964497408,
+   "rc": 0,
+   "seconds": 757.8442477460003,
+   "stuck": false,
+   "system_kills": [
+    0,
+    0
+   ],
+   "way": {
+    "attn_4bit": false,
+    "experts": "host",
+    "grad_accum": 2,
+    "loop": "layer_major",
+    "micro_batch": 4,
+    "ways": [
+     {
+      "from_update": 1,
+      "loop": "layer_major",
+      "micro_batch": 4,
+      "to_update": 8,
+      "why": "chosen"
+     },
+     {
+      "from_update": 9,
+      "loop": "layer_major",
+      "micro_batch": 2,
+      "to_update": 16,
+      "why": "out of memory in update 9"
+     },
+     {
+      "from_update": 17,
+      "loop": "stock",
+      "micro_batch": 4,
+      "to_update": 16,
+      "why": "out of memory in update 17"
+     },
+     {
+      "from_update": 17,
+      "loop": "stock",
+      "micro_batch": 2,
+      "to_update": 20,
+      "why": "out of memory in update 17"
+     }
+    ]
+   }
+  },
+  "killed": {
+   "alive_seconds": 633.572466955,
+   "card_peak_mib": 9597,
+   "card_unanswered": 0,
+   "code": 0,
+   "device_peak_bytes": 8485604352,
+   "ending": null,
+   "host_held_peak_bytes": 25081782272,
+   "host_required_peak_bytes": 25081704448,
+   "last_line": "receipt: local: Qwen3-30B-A3B-host-grouped_nf4-t4096-20261230T152115Z-71226ff0.json",
+   "loss": {
+    "branch": "chunked",
+    "calls": {
+     "chunked_calls": 40,
+     "eval_chunked_calls": 0,
+     "eval_stock_calls": 0,
+     "patched": 0,
+     "runtime_refusals": 0,
+     "small_calls": 0,
+     "stock_calls": 0,
+     "updates_chunked": 0,
+     "updates_whole": 0
+    },
+    "chunk_tokens": 512,
+    "gate_bytes": null,
+    "logits_width": 151936,
+    "source": "experts4bit_qlora CHUNKED_LM_LOSS_STATS, counted over this run's training loop"
+   },
+   "median_step_seconds": 28.07818078994751,
+   "memory_lines": [],
+   "options": [
+    "--save-minutes",
+    "1"
+   ],
+   "paths": {
+    "adapters": {
+     "grouped_mm": 0,
+     "loop": 209,
+     "padded": 192,
+     "padded_bucketed": 6991
+    },
+    "buckets": {
+     "admitted": 0,
+     "byte_refused": 209,
+     "too_big": 0
+    },
+    "gradients": {
+     "decoded": 0,
+     "dense": 0,
+     "grouped_mm": 0,
+     "kernel": 3552,
+     "loop": 0
+    },
+    "loss": {
+     "chunked_calls": 40,
+     "eval_chunked_calls": 0,
+     "eval_stock_calls": 0,
+     "patched": 1,
+     "runtime_refusals": 0,
+     "small_calls": 0,
+     "stock_calls": 0,
+     "updates_chunked": 0,
+     "updates_whole": 0
+    },
+    "optimizer_step": {
+     "peak_before": 8485604352,
+     "raised_to": null,
+     "steps": 19
+    },
+    "rotary": {
+     "calls": 3696,
+     "patched_modules": 1
+    }
+   },
+   "planned_device_bytes": 11814183065,
+   "planned_host_bytes": 24964497408,
+   "rc": 0,
+   "seconds": 634.571656346,
+   "stuck": false,
+   "system_kills": [
+    0,
+    0
+   ],
+   "way": {
+    "attn_4bit": false,
+    "experts": "host",
+    "grad_accum": 2,
+    "loop": "layer_major",
+    "micro_batch": 4,
+    "ways": [
+     {
+      "from_update": 2,
+      "loop": "layer_major",
+      "micro_batch": 4,
+      "to_update": 20,
+      "why": "continued"
+     }
+    ]
+   }
+  },
+  "tight": {
+   "alive_seconds": 812.6557478700006,
+   "card_peak_mib": 10395,
+   "card_unanswered": 0,
+   "code": 0,
+   "device_peak_bytes": 8466839552,
+   "ending": null,
+   "host_held_peak_bytes": 24898203648,
+   "host_required_peak_bytes": 24898203648,
+   "last_line": "receipt: local: Qwen3-30B-A3B-host-grouped_nf4-t4096-20261230T155458Z-84acafb5.json",
+   "loss": {
+    "branch": "chunked",
+    "calls": {
+     "chunked_calls": 42,
+     "eval_chunked_calls": 0,
+     "eval_stock_calls": 0,
+     "patched": 0,
+     "runtime_refusals": 0,
+     "small_calls": 0,
+     "stock_calls": 0,
+     "updates_chunked": 0,
+     "updates_whole": 0
+    },
+    "chunk_tokens": 512,
+    "gate_bytes": null,
+    "logits_width": 151936,
+    "source": "experts4bit_qlora CHUNKED_LM_LOSS_STATS, counted over this run's training loop"
+   },
+   "median_step_seconds": 28.056124091148376,
+   "memory_lines": [],
+   "options": [],
+   "paths": {
+    "adapters": {
+     "grouped_mm": 0,
+     "loop": 204,
+     "padded": 192,
+     "padded_bucketed": 7380
+    },
+    "buckets": {
+     "admitted": 0,
+     "byte_refused": 204,
+     "too_big": 0
+    },
+    "gradients": {
+     "decoded": 0,
+     "dense": 0,
+     "grouped_mm": 0,
+     "kernel": 3744,
+     "loop": 0
+    },
+    "loss": {
+     "chunked_calls": 42,
+     "eval_chunked_calls": 0,
+     "eval_stock_calls": 0,
+     "patched": 1,
+     "runtime_refusals": 0,
+     "small_calls": 0,
+     "stock_calls": 0,
+     "updates_chunked": 0,
+     "updates_whole": 0
+    },
+    "optimizer_step": {
+     "peak_before": 8466839552,
+     "raised_to": null,
+     "steps": 20
+    },
+    "rotary": {
+     "calls": 3888,
+     "patched_modules": 1
+    }
+   },
+   "planned_device_bytes": 11814183065,
+   "planned_host_bytes": 24964497408,
+   "rc": 0,
+   "seconds": 812.9372186800001,
+   "stuck": false,
+   "system_kills": [
+    0,
+    0
+   ],
+   "way": {
+    "attn_4bit": false,
+    "experts": "host",
+    "grad_accum": 2,
+    "loop": "layer_major",
+    "micro_batch": 4,
+    "ways": [
+     {
+      "from_update": 1,
+      "loop": "layer_major",
+      "micro_batch": 4,
+      "to_update": 20,
+      "why": "chosen"
+     }
+    ]
+   }
+  }
+ },
+ "schema": "lgc/1",
+ "score": {
+  "adapter": 0.05873507378448445,
+  "base": 0.19953289198421617
+ },
+ "verdict": "READ"
+}
