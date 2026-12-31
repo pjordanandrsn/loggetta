@@ -164,6 +164,21 @@ def test_the_file_is_safetensors_and_one_tensor_is_held_at_a_time(tmp_path, monk
         runstate.save_tensors(tmp_path / "d", {"bad": torch.tensor([1.0, float("inf")])}, finite=True)
 
 
+def test_the_look_for_non_finite_values_takes_one_thread(tmp_path, monkeypatch):
+    """With a thread for each of 240 processors, in a container that may use 29, every look waited for the system's next turn."""
+    seen, real, before = [], torch.isfinite, torch.get_num_threads()
+    monkeypatch.setattr(torch, "isfinite", lambda t: seen.append(torch.get_num_threads()) or real(t))
+    try:
+        torch.set_num_threads(3)
+        runstate.save_tensors(tmp_path / "a", {"x": torch.rand(4), "y": torch.rand(4)}, finite=True)
+        assert seen == [1, 1] and torch.get_num_threads() == 3
+        with pytest.raises(ValueError, match="non-finite"):
+            runstate.save_tensors(tmp_path / "b", {"bad": torch.tensor([float("nan")])}, finite=True)
+        assert seen == [1, 1, 1] and torch.get_num_threads() == 3
+    finally:
+        torch.set_num_threads(before)
+
+
 # ---- whole or not at all -----------------------------------------------------------------------------------------------
 
 def dying(monkeypatch, when):

@@ -17,6 +17,7 @@ same command are.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -74,6 +75,21 @@ def _dtype_name(t) -> str:
     return names[t.dtype]
 
 
+@contextlib.contextmanager
+def one_thread():
+    """PyTorch's own work on the host on a single thread, and as many as before afterwards. It starts one for every processor it
+    sees, also in a container that may use far fewer: the threads then use up what the container has by waiting for each other,
+    and the system stops all of them until its next turn. A look at one small tensor needs no second thread."""
+    import torch
+
+    before = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        yield
+    finally:
+        torch.set_num_threads(before)
+
+
 def save_tensors(path, tensors, metadata=None, *, finite=False) -> dict:
     """Write ``{name: tensor}`` as a safetensors file and return its ``{"sha256", "bytes"}``. The bytes are those of
     safetensors' own writer, which wants every tensor in host memory at once; here one at a time is copied there.
@@ -92,7 +108,7 @@ def save_tensors(path, tensors, metadata=None, *, finite=False) -> dict:
     head = json.dumps(header, separators=(",", ":"), ensure_ascii=False).encode()
     head += b" " * (-len(head) % 8)
     sha, size = hashlib.sha256(), 0
-    with open(path, "wb") as f:
+    with open(path, "wb") as f, one_thread():
         def put(data):
             nonlocal size
             f.write(data)

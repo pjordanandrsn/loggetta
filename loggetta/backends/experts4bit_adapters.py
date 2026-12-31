@@ -25,7 +25,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from ..data import file_sha256
-from ..runstate import file_info, save_tensors, write_text
+from ..runstate import file_info, one_thread, save_tensors, write_text
 
 SCHEMA = SCHEMA_V1 = "backend-adapter/1"
 SCHEMA_V2 = "backend-adapter/2"
@@ -353,13 +353,14 @@ def load_adapter_weights(model, directory) -> dict:
     tensors = load_file(str(Path(directory).expanduser() / WEIGHTS), device="cpu")
     if set(params) != set(tensors) or set(tensors) != set(manifest["tensors"]):
         raise ValueError("adapter parameter names differ from the rebuilt runtime setup")
-    for name, tensor in tensors.items():
-        recorded = manifest["tensors"][name]
-        if (tuple(params[name].shape) != tuple(tensor.shape) or params[name].dtype != tensor.dtype
-                or recorded["shape"] != list(tensor.shape) or recorded["dtype"] != str(tensor.dtype)):
-            raise ValueError(f"adapter shape/dtype mismatch: {name}")
-        if not torch.isfinite(tensor).all():
-            raise ValueError(f"non-finite saved adapter tensor: {name}")
+    with one_thread():
+        for name, tensor in tensors.items():
+            recorded = manifest["tensors"][name]
+            if (tuple(params[name].shape) != tuple(tensor.shape) or params[name].dtype != tensor.dtype
+                    or recorded["shape"] != list(tensor.shape) or recorded["dtype"] != str(tensor.dtype)):
+                raise ValueError(f"adapter shape/dtype mismatch: {name}")
+            if not torch.isfinite(tensor).all():
+                raise ValueError(f"non-finite saved adapter tensor: {name}")
     with torch.no_grad():
         for name, tensor in tensors.items():
             params[name].copy_(tensor)
