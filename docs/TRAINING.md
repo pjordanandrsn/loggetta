@@ -107,8 +107,9 @@ mentioned, not refused. A run that had stepped down to a way that needs less mem
 was stopped before it had settled on a way, it does not try rows or make a forecast again. `--hours` no longer applies to it.
 
 On a CPU a continued run ends with the same bytes as one that was never stopped, and tests hold it to that. On a card two runs of one
-command already differ by rounding; how close a continued one comes there has not been measured yet. A real power cut and network disks have
-not been tried either.
+command already differ by rounding. In one test there, on an RTX 3060, a run killed after update 5 of 20 went on from its save, and its losses
+stayed within 0.008 of an undisturbed run's ([records](../evidence/2026-12-30-one-command/README.md)). A real power cut and network disks have
+not been tried.
 
 The receipt and the adapter's manifest say how often the run was continued and after which updates. Step times then come from several
 starts, without the first two updates after each; memory and load time describe the last start only.

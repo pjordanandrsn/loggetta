@@ -88,8 +88,8 @@ runs, and the run says how long it will take.
 - The plan counts the optimizer's copy as the largest group it updates at once, not as all adapters.
 - Pricing a setup no longer draws random weights: plans are much faster and leave torch's random state alone.
 - With `adamw`, the default, the optimizer step made a passing copy as large as all adapters, which no plan counted. It is now at most
-  64 MiB, or one tensor if that is larger; the estimate leaves that out. The weights are the same bit for bit on a CPU; on a card this is not
-  measured yet. `adamw_8bit` never made one.
+  64 MiB, or one tensor if that is larger; the estimate leaves that out. The weights are the same bit for bit, on a CPU and on
+  RTX 3060, A4000, 4090 and 5090. `adamw_8bit` never made one.
 - A refused plan with a smaller last update no longer ends in an error.
 - In a container, free host memory is the smaller of what the limit leaves and what the machine has.
 - In many containers a run that had trained ended with `UNMEASURED` and exit code 4: the driver lists the process under the number it has
