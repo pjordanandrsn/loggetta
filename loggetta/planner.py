@@ -594,12 +594,14 @@ def load_bound_warning(lb: dict) -> str:
 
 def plan(topology, hardware, workload: Workload, constraints: Constraints = Constraints(), *, backends=None,
          observations=(), data_profile: dict | None = None, checkpoint: dict | None = None,
-         recipe=None) -> ExecutionPlan:
+         recipe=None, close_fit: bool = False, prices: dict | None = None) -> ExecutionPlan:
     """The ExecutionPlan for ``workload`` on ``hardware``. ``data_profile`` is the training data's profile
     (``data.encode_dataset``), read before planning; with it the plan states what the data holds and refuses data that
     cannot cover the plan, and ``epochs`` resolve to steps. ``checkpoint`` (``model.checkpoint_size``) prices the
     load-time host bound (:func:`load_bound`): a warning when it exceeds what is available, never a refusal. ``recipe``
-    (``recipe.freeze_recipe``) is what ``workload`` was made from: its reasons and digest go on the plan."""
+    (``recipe.freeze_recipe``) is what ``workload`` was made from: its reasons and digest go on the plan. ``close_fit``
+    lets a setup count on its backend's ``close_fit`` room alone: for a run that has another way when memory runs out. ``prices``
+    keeps the backends' estimates for a next call about the same model and card."""
     backends = BACKENDS if backends is None else backends
     if constraints.objective not in OBJECTIVES:
         raise ValueError(f"objective must be one of {OBJECTIVES}")
@@ -723,6 +725,7 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
     dev_over, host_over, reserve_frac, reserve_meta = _overheads(hardware, gpu, observations, backends)
     link_gbps, link_basis, link_src = link_bandwidth(gpu, observations)
     cands, statuses, own_fracs = [], {}, {}
+    prices, work = {} if prices is None else prices, repr(workload)
     for b in usable:
         st = b.probe(gpu)
         statuses[b.NAME] = st
@@ -746,9 +749,13 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
         b_obs = [{**o, "setup": {**key_defaults, **o["setup"]}} if key_defaults and isinstance(o.get("setup"), dict)
                  and o.get("workload", {}).get("kind", "train") == workload.kind else o for o in own]
         learned_cache = {}
+        close_room = getattr(b, "close_fit", lambda setup: None) if close_fit else lambda setup: None  # noqa: E731
 
         def price(setup):
-            raw, unmodelled, refusals = b.estimate(topology, setup, workload, gpu.memory_total.value)
+            key = (b.NAME, json.dumps(setup, sort_keys=True, default=str), work)
+            if key not in prices:
+                prices[key] = b.estimate(topology, setup, workload, gpu.memory_total.value)
+            raw, unmodelled, refusals = prices[key]
             raw = list(raw) + [(x.name, x.where, x.bytes, x.basis, x.detail) for x in data_lines]
             # matched against receipts as they are read (defaults filled): a backend release whose setup lacks a key
             # field ran with its default too, so the candidate reads the same way
@@ -763,6 +770,12 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
                                                   budget_fields=getattr(b, "BUDGET_FIELDS", {}).get(workload.kind, ()))
             reserve = MemoryLine("allocator reserve (cached, unallocated blocks)", "device", int(frac * alloc),
                                  fbasis, fsrc)
+            room = close_room(setup)
+            if room is not None:
+                seen = reserve.bytes if fbasis == "measured" else 0
+                reserve = replace(reserve, bytes=max(room, seen), basis="policy",
+                                  detail=f"a close fit: {room / GiB:g} GiB for this and for everything else that is not priced, in place of "
+                                         f"{DEFAULT_RESERVE_FRAC:.0%} of the estimate and the headroom" + (f"; measured: {fsrc}" if seen > room else ""))
             learned = ()
             if workload.kind == "serve":
                 ck = (keyed.get("placement"), tuple(keyed.get(k) for k in slack_key))
@@ -785,6 +798,8 @@ def plan(topology, hardware, workload: Workload, constraints: Constraints = Cons
         margin = getattr(b, "SMALL_CARD_MARGIN", 0) if recipe is not None and constraints.headroom is None and small_card(gpu) else 0
 
         def candidate_headroom(setup, lines, device_bytes):
+            if close_room(setup) is not None:              # it is in the reserve line
+                return 0
             reserved = sum(ln.bytes for ln in lines if ln.name.startswith("allocator reserve"))
             return max(headroom, getattr(b, "minimum_headroom", lambda *a: 0)(setup, device_bytes), margin - reserved)
 

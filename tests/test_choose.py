@@ -31,9 +31,9 @@ CARDS, HOSTS, ROWS = (8, 10, 12, 16, 24, 32, 48, 80), (16, 32, 64, 128), (512, 2
 REAL_ESTIMATE = experts4bit.estimate
 
 
-def machine(card, host, link=(4, 16)):
-    """A made-up machine with 4% of the card and 15% of the host memory already taken."""
-    m = hw(card * 0.96, host * 0.85)
+def machine(card, host, link=(4, 16), used=0.04):
+    """A made-up machine with ``used`` of the card and 15% of the host memory already taken."""
+    m = hw(card * (1 - used), host * 0.85)
     gen, width = (Fact(v, "reported") for v in link)
     return replace(m, gpus=(replace(m.gpus[0], memory_total=Fact(card * GiB, "reported"), pcie_gen_max=gen, pcie_gen_current=gen, pcie_width_max=width, pcie_width_current=width),))
 
@@ -91,19 +91,19 @@ def layer_major(topo):
         pytest.skip(why)
 
 
-def pick(topo, card, host, row=2048, link=(4, 16), constraints=Constraints(), recipe=None, **k):
+def pick(topo, card, host, row=2048, link=(4, 16), constraints=Constraints(), recipe=None, used=0.04, **k):
     profile = data(row)
     recipe = recipe or freeze_recipe(profile, context=40960)
-    return choose(topo, machine(card, host, link), recipe, constraints, data_profile=packed(profile, recipe.seq_len), **k)
+    return choose(topo, machine(card, host, link, used), recipe, constraints, data_profile=packed(profile, recipe.seq_len), **k)
 
 
 ON_FILE = {}
 
 
 def filed(topo, card, host, row):
-    """The choice in one cell of the table, made once for all the tests that read it."""
+    """The choice in one cell of the table, made once for all the tests that read it: a card in a server without a screen."""
     key = card, host, row
-    return ON_FILE[key] if key in ON_FILE else ON_FILE.setdefault(key, pick(topo, card, host, row))
+    return ON_FILE[key] if key in ON_FILE else ON_FILE.setdefault(key, pick(topo, card, host, row, used=0.02))
 
 
 def cell(p) -> str:

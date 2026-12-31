@@ -20,7 +20,7 @@ def test_the_described_machine_is_one_the_planner_reads():
 
 
 def test_the_choice_on_file_is_found_and_a_missing_machine_is_named():
-    assert check.on_file(12, 64) == "4 parts, layer by layer, experts in host memory"
+    assert check.on_file(12, 64) == "2 parts, layer by layer, experts in host memory"
     assert check.on_file(32, 16) == "in one go, experts on the card"
     with pytest.raises(SystemExit, match="7 GB"):
         check.on_file(7, 64)
@@ -37,7 +37,7 @@ def test_a_plan_is_put_in_the_words_of_the_table():
     if why := experts4bit.layer_major_refusal(topo):
         pytest.skip(why)
     for card, host in ((12, 64), (32, 64)):
-        plan = json.loads(json.dumps(pick(topo, card, host, 512).to_dict()))
+        plan = json.loads(json.dumps(pick(topo, card, host, 512, used=0.02).to_dict()))
         assert check.in_words(plan) == check.on_file(card, host)
 
 

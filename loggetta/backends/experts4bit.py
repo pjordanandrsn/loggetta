@@ -463,10 +463,12 @@ def explain(sel, feasible, infeasible, budget, status, constraints, workload, to
         out.append(f"experts resident on the device: {sel.device_bytes / GiB:.2f} GiB estimated + "
                    f"{budget['headroom'] / GiB:.2f} GiB headroom fits the {budget['device'] / GiB:.2f} GiB budget")
     else:
-        need = min((c.device_bytes for c in resident), default=None)
+        least = min(resident, key=lambda c: c.device_bytes, default=None)
+        need = None if least is None else least.device_bytes
+        headroom = " + headroom" if need is None or least.bounds.get("device_headroom_bytes", 1) else ""
         once = getattr(workload, "loop", "stock") == "layer_major"
         out.append("experts host-backed (pinned, streamed one layer at a time): "
-                   + (f"the cheapest resident setup needs {need / GiB:.2f} GiB + headroom, over the "
+                   + (f"the cheapest resident setup needs {need / GiB:.2f} GiB{headroom}, over the "
                       f"{budget['device'] / GiB:.2f} GiB budget" if need is not None and constraints.objective == "speed"
                       else f"layer by layer, so an update copies them once and not {workload.grad_accum} times" if once else f"chosen by objective {constraints.objective}"))
     out.append(f"expert kernel {s['expert_kernel']}: {describe_kernel(s, status)}")
@@ -596,6 +598,18 @@ def layer_major_refusal(topology) -> str | None:
 #: free above PyTorch's own peak on a card of ``planner.SMALL_CARD`` or less: one such card ran out of memory while PyTorch held 1.3 GiB
 #: in blocks that nothing fitted into
 SMALL_CARD_MARGIN = 3 * (1 << 29)
+
+
+#: what a close fit keeps free with the experts on the card (:func:`close_fit`). A share of the estimate asks for about four times as much:
+#: most of that estimate is frozen weights, which leave no gaps. In four full runs of one model on two kinds of card the driver's own peak was 0.5
+#: to 1.1 GiB above the estimate without this line
+CLOSE_FIT_ROOM = 5 * (1 << 28)
+
+
+def close_fit(setup: dict) -> int | None:
+    """What a close fit of ``setup`` keeps free above PyTorch's own peak, in place of a share of the estimate and the headroom; None where
+    there is no close fit."""
+    return CLOSE_FIT_ROOM if residency(setup) == "device" else None
 
 
 def loss_in_chunks_refusal(topology) -> str | None:

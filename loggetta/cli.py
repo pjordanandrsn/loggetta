@@ -4,7 +4,9 @@ from argv, never spelled here."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -248,6 +250,7 @@ def main(argv=None) -> int:
     pe.add_argument("--new-tokens", type=int, default=None, help="serve: tokens decoded per request (default 64)")
     pt = sub.add_parser("train", help="plan, then execute a feasible plan through its backend and write a receipt")
     _common(pt, resume=True)
+    pe.add_argument("--began", type=float, help=argparse.SUPPRESS)      # when a run that starts over first began
     pt.add_argument("--resume", metavar="OUT/RUN_ID", help="go on with the interrupted run in this folder, alone or with --save-minutes: "
                     "everything else is the run's own")
     pt.add_argument("--out", default="receipts", help="receipt directory")
@@ -314,11 +317,12 @@ def main(argv=None) -> int:
         from .execution import resume
 
         return _finish(lambda: resume(a.resume, save_minutes=a.save_minutes, prov=prov, started=began),
-                       str(Path(a.resume).expanduser().absolute().parent))
+                       str(Path(a.resume).expanduser().absolute().parent), ["--began", str(began)], argv)
 
     if a.cmd == "execute":
         from .plan import ExecutionPlan
 
+        began = a.began or began
         with open(a.plan) as f:
             p = ExecutionPlan.from_dict(json.load(f))
         if a.allow_development_executor:
@@ -361,12 +365,29 @@ def main(argv=None) -> int:
             minutes = MINUTES
         return execute(p, out_dir=a.out, adapter_dir=a.adapter_out, seed=a.seed, prov=prov, inputs=inputs, save_minutes=minutes)
 
-    return _finish(run, a.out)
+    return _finish(run, a.out, ["--began", str(began), *(["--hours", str(a.hours)] if a.hours else [])], argv)
 
 
-def _finish(run, out) -> int:
-    """Run, print the receipt's summary and where it is, and say in the exit code how it went."""
-    from .execution import PlanNotExecutable, summarize
+def _become(args: list, argv) -> int:
+    """This command anew with ``args``, in place of this process: only its end surely gives back all of the card's memory. Called from
+    Python with ``argv``, the process is not this command's to end, and it says what to run."""
+    own = [sys.executable, *sys.orig_argv[1:len(sys.orig_argv) - len(sys.argv) + 1]] if argv is None else [sys.executable, "-m", __package__]
+    if argv is not None:
+        print(f"End this process and run: {' '.join([*own, *args])}", file=sys.stderr)
+        return 1
+    print("The run starts over with the experts in host memory.\n", flush=True)
+    sys.stderr.flush()
+    for fd in os.listdir("/proc/self/fd") if os.path.isdir("/proc/self/fd") else ():
+        with contextlib.suppress(OSError):
+            if int(fd) > 2:
+                os.set_inheritable(int(fd), False)          # the driver's too: an open one would keep the card's memory
+    os.execv(sys.executable, [*own, *args])
+
+
+def _finish(run, out, options=(), argv=None) -> int:
+    """Run, print the receipt's summary and where it is, and say in the exit code how it went. A run that has to start over becomes
+    that new run, with ``options``: the same process, so whoever waits for it notices nothing."""
+    from .execution import PlanNotExecutable, StartOver, summarize
     from .pace import OutOfMemory
     from .runstate import StateRefused
 
@@ -378,6 +399,9 @@ def _finish(run, out) -> int:
     except StateRefused as e:
         print(f"cannot go on: {e}", file=sys.stderr)
         return 2
+    except StartOver as e:
+        print(f"\nOut of memory with the experts on the card: {e.why}", flush=True)
+        return _become(["execute", str(e.plan_file), "--out", str(out), *e.options, *options], argv)
     except (ValueError, OSError, OutOfMemory) as e:
         print(f"execution failed: {e}", file=sys.stderr)
         return 1

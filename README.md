@@ -27,9 +27,9 @@ loggetta train Qwen/Qwen3-30B-A3B --dataset rows.jsonl
 
 | Your card | What it picks | 1,750 short examples, start to saved adapter |
 | :--- | :--- | ---: |
-| 12 GB | 4 parts, layer by layer, experts in host memory | TO MEASURE |
+| 12 GB | 2 parts, layer by layer, experts in host memory | TO MEASURE |
 | 16 GB | in one go, experts in host memory | TO MEASURE |
-| 24 GB | in one go, experts in host memory | TO MEASURE |
+| 24 GB | 2 parts, experts on the card | TO MEASURE |
 | 32 GB | in one go, experts on the card | TO MEASURE |
 
 The times are for rows of 1,024 tokens. Longer rows were not timed ([the test](https://github.com/pjordanandrsn/loggetta/blob/main/docs/TIMES.md)).
@@ -107,7 +107,7 @@ One case the estimate had learned from, not a guarantee. [Plan against run](http
 - Dense models can be planned. Training them needs `--allow-development-executor`: their estimate missed a held-out check, and a new reading
   is still open ([dense models](https://github.com/pjordanandrsn/loggetta/blob/main/docs/DENSE.md)).
 - Models whose layers differ from each other, such as gemma-4-E2B, are refused by name.
-- Experts are all on the card or all in host memory. A 16 or 24 GB card does not use its free room for a part of them.
+- Experts are all on the card or all in host memory. A 16 GB card does not use its free room for a part of them.
 - Two runs of one command can settle on different ways when two are equally fast, and then differ by rounding.
   `--micro-batch` and `--loop` together prevent it.
 

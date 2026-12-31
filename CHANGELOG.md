@@ -20,6 +20,9 @@ runs, and the run says how long it will take.
   - At least 1 GiB of host memory is left free.
   - On a card of up to 16 GB, mixture-of-experts training takes every loss in chunks and keeps at least 1.5 GiB free above PyTorch's own
     peak. `E4B_CHUNKED_LM_LOSS` and `--headroom` overrule this.
+  - On a card of more than 16 GB the experts go on the card as soon as they fit with 1.25 GiB to spare, and no longer only when a fifth of the
+    estimate and 5% of the card stay free. If memory runs out there, the run starts over by itself with the experts in host memory. `--headroom`
+    switches this off.
   - Layer by layer needs experts4bit-qlora 0.61.0, and is not offered for a model that draws random numbers of its own, such as dropout or
     router noise.
 - **`train` prints what it chose and why in about 20 lines.** The whole plan is in the run's report, and `plan` still prints it.

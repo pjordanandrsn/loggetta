@@ -51,7 +51,9 @@ the card, and keeps at least 1.5 GiB free above PyTorch's own peak. The loss is 
    If you gave `--hours`, it says when the forecast is longer. It does not stop. A run of fewer than four updates gets no forecast and no such warning.
 
 If memory runs out in an update, that update is dropped and done again, whole, in a way that needs less, and the output says so. The run
-then times the new way and prints a new forecast. If no such way is left, it stops and names what it tried. When memory runs out inside
+then times the new way and prints a new forecast. If no such way is left, it stops and names what it tried. Only a plan that put the experts on
+the card as [a close fit](CHOICES.md) has one more: the run starts over by itself with the experts in host memory. What was trained until then
+stays in its own folder. When memory runs out inside
 the optimizer step, some weights may already have changed: the run goes back to its last save and does the updates since then again. With
 `--save-minutes 0` it has none, and stops.
 

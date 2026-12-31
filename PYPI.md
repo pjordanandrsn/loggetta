@@ -16,9 +16,9 @@ loggetta train Qwen/Qwen3-30B-A3B --dataset rows.jsonl
 
 | Your card | What it picks | 1,750 short examples, start to saved adapter |
 | :--- | :--- | ---: |
-| 12 GB | 4 parts, layer by layer, experts in host memory | TO MEASURE |
+| 12 GB | 2 parts, layer by layer, experts in host memory | TO MEASURE |
 | 16 GB | in one go, experts in host memory | TO MEASURE |
-| 24 GB | in one go, experts in host memory | TO MEASURE |
+| 24 GB | 2 parts, experts on the card | TO MEASURE |
 | 32 GB | in one go, experts on the card | TO MEASURE |
 
 The times are for rows of 1,024 tokens. Longer rows were not timed. The test: <https://github.com/pjordanandrsn/loggetta/blob/main/docs/TIMES.md>

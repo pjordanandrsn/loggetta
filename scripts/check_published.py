@@ -26,12 +26,12 @@ GIB = 1 << 30
 
 
 def machine(card: int, host: int) -> dict:
-    """A described machine, in the form ``loggetta inspect --json`` saves: 4% of the card and 15% of the host already taken."""
+    """A described machine, in the form ``loggetta inspect --json`` saves: 2% of the card and 15% of the host already taken."""
     def fact(value, source="reported"):
         return {"value": value, "source": source, "note": ""}
 
     gpu = {"index": 0, "vendor": "nvidia", "name": f"a described {card} GB card", "compute_capability": fact([8, 6]),
-           "memory_total": fact(card * GIB), "memory_free": fact(int(card * 0.96 * GIB)), "driver": fact("580.65.06"),
+           "memory_total": fact(card * GIB), "memory_free": fact(int(card * 0.98 * GIB)), "driver": fact("580.65.06"),
            "pcie_gen_max": fact(4), "pcie_width_max": fact(16), "pcie_gen_current": fact(4), "pcie_width_current": fact(16),
            "arch": None, "uuid_hash": None}
     return {"gpus": [gpu], "platform": "Linux x86_64", "notes": [], "torch": None,
