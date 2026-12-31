@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (not released yet)
+## 0.8.0 — 2026-12-31
 
 **One command, nothing else to set:** `loggetta train MODEL --dataset rows.jsonl`. Your data sets the recipe, your machine sets how it
 runs, and the run says how long it will take.

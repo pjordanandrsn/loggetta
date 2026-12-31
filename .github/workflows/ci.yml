@@ -9,10 +9,10 @@ permissions:
   contents: read
 
 env:
-  # Exactly the lowest versions that pyproject.toml allows. Until those are on the index: the two branches they are released from.
+  # Exactly the lowest versions that pyproject.toml allows.
   RUNTIME: >-
-    experts4bit-qlora[train,fast]@git+https://github.com/pjordanandrsn/experts4bit-qlora@release/0.61.0-draft
-    grouped-nf4-gemm@git+https://github.com/pjordanandrsn/grouped-nf4-gemm@release/0.54.0
+    experts4bit-qlora[train,fast]==0.61.0
+    grouped-nf4-gemm==0.54.0
 
 jobs:
   test:
