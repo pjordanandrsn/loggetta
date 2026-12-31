@@ -537,8 +537,8 @@ def setup_refusals(topology, setup, workload) -> tuple:
     return tuple(out)
 
 
-def estimate(topology, setup, workload):
-    """``(lines, unmodelled, refusals)``; ``lines`` are ``(name, where, bytes, basis, detail)``."""
+def estimate(topology, setup, workload, card_bytes=None):
+    """``(lines, unmodelled, refusals)``; ``lines`` are ``(name, where, bytes, basis, detail)``. The card's size changes nothing here."""
     refusals = setup_refusals(topology, setup, workload)
     if refusals:
         return [], (), refusals

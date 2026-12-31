@@ -28,7 +28,7 @@ The code and the tests are the source of truth; this file says where things live
   v0.45.0, origin/main `7b3b6aa5`, and grouped-nf4-gemm (gnf4) v0.37.0, origin/main `c6455de`, inspected on
   2026-10-04.
 - The interfaces in section 4 are released: e4b 0.48.0 and gnf4 0.39.0 first shipped them, and `min_hot_rows` and
-  `usable_buckets` followed in e4b 0.49.0, the floor Loggetta requires.
+  `usable_buckets` followed in e4b 0.49.0. Loggetta 0.8.0 requires e4b 0.61.0 and gnf4 0.54.0.
 
 ## 1. What the two packages already were (from the code, not the READMEs)
 
@@ -139,7 +139,8 @@ nf4_route.route_for(capability, *, has_grouped_mm, requested="auto", n_groups=No
 ```python
 describe_moe(model, *, revision=None, trust_remote_code=False) -> MoETopology   # config + meta tree, no weights
 setup_refusals(topology, QLoRASetup) -> tuple[str]                             # words, not exceptions
-estimate_qlora_footprint(topology, QLoRASetup, *, tokens_per_microbatch, optimizer) -> Footprint
+estimate_qlora_footprint(topology, QLoRASetup, *, tokens_per_microbatch, optimizer, optimizer_copy_bytes,
+                         layer_major_microbatches, card_bytes) -> Footprint    # one backward: a part, or an update layer by layer
 prepare_qlora_training(model_id, QLoRASetup, *, device, revision) -> PreparedQLoRA   # the run: e4b builds the setup
 estimate_serve_footprint(topology, ServeSetup) -> Footprint                    # paged server: all-VRAM and the solver's tiers
 min_hot_rows(topology, ServeSetup) -> int                                      # cold tier's floor (since e4b 0.49.0)
@@ -151,8 +152,9 @@ ServeSetup.to_env() -> {"E4B_PAGED_*": str}                                    #
 - the model: `describe(model, ...)` returns the backend's own description (e4b's `MoETopology` here; the planner
   never reads its fields), `refusal(topology)` says why the backend can plan nothing for it (or `None`), and
   `summary(topology)` is the plan's `model` section;
-- questions: `WORKLOADS`, `SLACK_KEYS`, `KERNELS_FOR`, `probe(gpu)`, `candidates(...)`, `estimate(...)`,
-  `speed_rank(setup)`, `label(setup)`, `explain(...)`, `policy_notes(...)`, `describe_kernel(...)`;
+- questions: `WORKLOADS`, `SLACK_KEYS`, `KERNELS_FOR`, `probe(gpu)`, `candidates(...)`,
+  `estimate(topology, setup, workload, card_bytes)` (the card's whole memory), `speed_rank(setup)`, `label(setup)`,
+  `explain(...)`, `policy_notes(...)`, `describe_kernel(...)`;
 - about a setup: `residency(setup)` (where its frozen weights live, for reading receipts), `plan_warnings(setup,
   gpu)`, and `relaxed_candidates(...)` (setups outside the caller's constraints, with the words for the change, which
   the planner prices into a refusal's suggestions);

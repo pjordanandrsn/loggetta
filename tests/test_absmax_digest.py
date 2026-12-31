@@ -89,3 +89,25 @@ def test_the_fp32_absmax_digest_is_unchanged(tiny_moe, monkeypatch):
                 sha.update(t.detach().contiguous().view(torch.uint8).cpu().numpy().tobytes())
         want[key] = sha.hexdigest()
     assert _expert_digest(model) == want
+
+
+def test_the_digest_reads_host_memory_whatever_is_on_the_card(tiny_moe, monkeypatch):
+    """Experts on the host: after an update that ran in one part, the first stack is still on the card, and only the experts its
+    tokens went to were copied. A digest of that copy called every such run an integrity failure, and its adapter was not saved."""
+    from experts4bit_qlora import offload_handles
+    from experts4bit_qlora.recipe import QLoRASetup, prepare_qlora_training
+
+    monkeypatch.setattr(torch.cuda, "current_stream", lambda device=None: None)
+    model = prepare_qlora_training(tiny_moe, QLoRASetup(expert_kernel="grouped_nf4", expert_residency="host"), device="cpu").model
+    first = offload_handles(model)[0]
+    alloc = first._alloc_dest
+    monkeypatch.setattr(first, "_alloc_dest", lambda: {n: t.zero_() for n, t in alloc().items()})
+    before = _expert_digest(model)
+    first._require_exact([1])
+    assert _stacks(model)[0].gate_up_proj.numel() and not torch.equal(_stacks(model)[0].gate_up_proj, first.home["gate_up_proj"])
+    assert _expert_digest(model) == before
+    first.evict()
+    first.stage()
+    assert _expert_digest(model) == before                       # the whole stack on the card
+    first.home["gate_up_proj"].view(-1)[0] ^= 1
+    assert _expert_digest(model)["stack[0]"] != before["stack[0]"]

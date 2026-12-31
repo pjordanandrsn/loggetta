@@ -435,6 +435,36 @@ def test_another_base_is_refused_whatever_the_backend_can_compare(train, before,
     assert train.result() == (files, correctness) and ("base's files are not compared" in train.said) is not both
 
 
+def test_a_fetched_model_is_found_without_the_files_nobody_fetched(tmp_path, monkeypatch):
+    """huggingface_hub 2 refuses a snapshot that lacks any file of the repository it was not told to leave out. No run fetches a
+    README, so no base from the Hub was ever compared, and offline its size was unknown."""
+    import fnmatch
+
+    import huggingface_hub
+
+    from loggetta.model import checkpoint_size
+
+    listed = ("README.md", "LICENSE", "config.json", "merges.txt", "tokenizer.json", "model.safetensors")
+    for name in listed[2:]:
+        (tmp_path / name).write_bytes(b"12345678")
+
+    def snapshot(repo_id, *, revision=None, local_files_only=False, allow_patterns=None):
+        assert (repo_id, revision, local_files_only) == ("some/model", "abc", True)
+        wanted = [n for n in listed if allow_patterns is None or any(fnmatch.fnmatch(n, p) for p in allow_patterns)]
+        if missing := [n for n in wanted if not (tmp_path / n).is_file()]:
+            raise FileNotFoundError(f"incomplete: {missing}")
+        return str(tmp_path)
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot)
+    monkeypatch.setattr(huggingface_hub.HfApi, "model_info", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+    monkeypatch.setitem(sys.modules, "experts4bit_qlora.resume", SimpleNamespace(base_fingerprint=fingerprint))
+    plan = SimpleNamespace(model={"model": "some/model", "revision": "abc"})
+    assert experts4bit_train._base_files(plan) == fingerprint(tmp_path)
+    assert checkpoint_size("some/model", revision="abc")["bytes"] == 8
+    (tmp_path / "model.safetensors").unlink()
+    assert experts4bit_train._base_files(plan) is None and checkpoint_size("some/model", revision="abc")["bytes"] is None
+
+
 def test_what_is_only_noted_is_said_and_does_not_stop_it(train):
     files, correctness = whole(train)
     train.killed(train, experts4bit_train, "train_update", 3)

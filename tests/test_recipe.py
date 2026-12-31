@@ -67,7 +67,7 @@ def test_every_setup_field_either_is_in_the_digest_or_only_computes():
 
     learned = {"quant_type", "blocksize", "r", "alpha", "adapter_dtype", "attention_adapter_dtype", "train_experts", "train_attention",
                "attn_4bit"}
-    assert set(recipe.QLoRASetup.__dataclass_fields__) == learned | set(experts4bit.COMPUTED)
+    assert set(recipe.QLoRASetup.__dataclass_fields__) - set(experts4bit.COMPUTED) == learned       # an older backend lacks the newest of COMPUTED
     assert set(dense.COMPUTED) == {"placement", "attn_impl", "loss_chunk"}
 
 

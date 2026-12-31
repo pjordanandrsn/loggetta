@@ -82,7 +82,7 @@ class Toy:
                 for p in ("bf16", "q4") for w in ("device", "stream")]
 
     @staticmethod
-    def estimate(topology, setup, workload):
+    def estimate(topology, setup, workload, card_bytes=None):
         weights = int(topology.params * {"bf16": 2, "q4": 0.5}[setup["precision"]])
         if setup["placement"] == "device":
             lines = [("frozen weights", "device", weights, "derived", "")]

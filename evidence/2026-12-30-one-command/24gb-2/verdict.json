@@ -1,0 +1,1330 @@
+{
+ "automatic": {
+  "alive_seconds": 627.5038268864155,
+  "card": {
+   "another_program": {},
+   "busy_samples": 539,
+   "clock_mhz": 2775.0,
+   "hottest_c": 62.0,
+   "watts": 353.28
+  },
+  "card_peak_mib": 23785,
+  "card_unanswered": 0,
+  "code": 0,
+  "device_peak_bytes": 22643953152,
+  "ending": null,
+  "host_held_peak_bytes": 3640709120,
+  "host_required_peak_bytes": 3515015168,
+  "last_line": "receipt: local: Qwen3-30B-A3B-device-grouped_nf4-t4096-20261231T023619Z-da07900a.json",
+  "loss": {
+   "branch": "chunked",
+   "calls": {
+    "chunked_calls": 221,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 0,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "chunk_tokens": 512,
+   "gate_bytes": 1073741824,
+   "logits_width": 151936,
+   "source": "experts4bit_qlora CHUNKED_LM_LOSS_STATS, counted over this run's training loop"
+  },
+  "median_step_seconds": 5.174882531166077,
+  "memory_lines": [],
+  "options": [],
+  "paths": {
+   "adapters": {
+    "grouped_mm": 0,
+    "loop": 1248,
+    "padded": 0,
+    "padded_bucketed": 41184
+   },
+   "buckets": {
+    "admitted": 0,
+    "byte_refused": 1248,
+    "too_big": 0
+   },
+   "gradients": {
+    "decoded": 0,
+    "dense": 0,
+    "grouped_mm": 0,
+    "kernel": 21216,
+    "loop": 0
+   },
+   "loss": {
+    "chunked_calls": 221,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 1,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "optimizer_step": {
+    "peak_before": 22643953152,
+    "raised_to": null,
+    "steps": 106
+   },
+   "rotary": {
+    "calls": 21216,
+    "patched_modules": 1
+   }
+  },
+  "planned_device_bytes": 24747703680,
+  "planned_host_bytes": 3221225472,
+  "rc": 0,
+  "seconds": 628.4915923196822,
+  "stuck": false,
+  "system_kills": [
+   0,
+   0
+  ],
+  "way": {
+   "attn_4bit": false,
+   "experts": "device",
+   "grad_accum": 2,
+   "loop": "stock",
+   "micro_batch": 4,
+   "ways": [
+    {
+     "from_update": 1,
+     "loop": "stock",
+     "micro_batch": 4,
+     "to_update": 5,
+     "why": "chosen"
+    },
+    {
+     "from_update": 6,
+     "loop": "stock",
+     "micro_batch": 2,
+     "to_update": 9,
+     "why": "trial"
+    },
+    {
+     "from_update": 10,
+     "loop": "stock",
+     "micro_batch": 4,
+     "to_update": 106,
+     "why": "back: the trial took 1.06 times as long"
+    }
+   ]
+  }
+ },
+ "bars": {
+  "choice": {
+   "automatic_seconds": 628.4915923196822,
+   "card": {
+    "automatic": {
+     "another_program": {},
+     "busy_samples": 539,
+     "clock_mhz": 2775.0,
+     "hottest_c": 62.0,
+     "watts": 353.28
+    },
+    "finalist": {
+     "another_program": {},
+     "busy_samples": 538,
+     "clock_mhz": 2775.0,
+     "hottest_c": 61.0,
+     "watts": 352.45500000000004
+    }
+   },
+   "finalist_against_its_screen": {
+    "screen_says_seconds": 940.3998878290877,
+    "screen_says_updates_seconds": 536.5977077484131,
+    "times": 0.9977926650679112,
+    "took_seconds": 626.4382468005642,
+    "updates_took_seconds": 535.4132568836212
+   },
+   "finalist_seconds": 626.4382468005642,
+   "ratio": 1.0032778099511088,
+   "verdict": "PASS"
+  },
+  "crowded": {
+   "faults": [],
+   "helper": {
+    "alive": true,
+    "took": 8589934592
+   },
+   "seconds": 389.85456375870854,
+   "started_over": {
+    "run_id": "Qwen3-30B-A3B-device-grouped_nf4-t4096-20261231T024800Z-27f067a6",
+    "setup": "experts on device, grouped_nf4 kernel",
+    "way": "4 row(s) at a time, 2 parts",
+    "why": "OutOfMemoryError: CUDA out of memory. Tried to allocate 768.00 MiB. GPU 0 has a total capacity of 23.52 GiB of which 556.38 MiB is free. Including non-PyTorch memory, this process has 14.34 GiB memory in use. Process 23350 has 8.38 GiB memory in use. Of the allocated memory 13.09 GiB is allocated by PyTorch, and 835."
+   },
+   "verdict": "PASS",
+   "way": {
+    "attn_4bit": false,
+    "experts": "host",
+    "grad_accum": 1,
+    "loop": "stock",
+    "micro_batch": 8,
+    "ways": [
+     {
+      "from_update": 1,
+      "loop": "stock",
+      "micro_batch": 8,
+      "to_update": 20,
+      "why": "chosen"
+     }
+    ]
+   }
+  },
+  "forecast": {
+   "after_update": 9,
+   "error": 0.003463928571037167,
+   "later_forecasts": [],
+   "said_seconds": 630.6686423029751,
+   "true_seconds": 628.4915923196822,
+   "verdict": "PASS"
+  },
+  "memory": {
+   "counts": {
+    "any": false,
+    "probe": 0,
+    "training": 0,
+    "trial": 0
+   },
+   "verdict": "PASS"
+  },
+  "recipe": {
+   "faults": {},
+   "verdict": "PASS"
+  },
+  "result": {
+   "adapter": 0.05412659210832648,
+   "base": 0.1963882775129451,
+   "rows": 64,
+   "verdict": "PASS"
+  },
+  "squeezed": {
+   "cut": {
+    "after_optimizer_steps": 8,
+    "again": true,
+    "granted_bytes": 18115639296,
+    "needed_bytes": 22644549120
+   },
+   "faults": [],
+   "seconds": 464.5676316861063,
+   "started_over": {
+    "run_id": "Qwen3-30B-A3B-device-grouped_nf4-t4096-20261231T025431Z-6eecd09f",
+    "setup": "experts on device, grouped_nf4 kernel",
+    "way": "4 row(s) at a time, 2 parts",
+    "why": "OutOfMemory: out of memory in update 9, and no way with less memory is left. Tried: 4 row(s) at a time, 2 parts; 2 row(s) at a time, 4 parts; 1 row(s) at a time, 8 parts. The error: OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 MiB. GPU 0 has a total capacity of 23.52 GiB of which 3.22 GiB is free"
+   },
+   "verdict": "PASS",
+   "way": {
+    "attn_4bit": false,
+    "experts": "host",
+    "grad_accum": 1,
+    "loop": "stock",
+    "micro_batch": 8,
+    "ways": [
+     {
+      "from_update": 1,
+      "loop": "stock",
+      "micro_batch": 8,
+      "to_update": 20,
+      "why": "chosen"
+     }
+    ]
+   }
+  }
+ },
+ "finalist": {
+  "group": "card",
+  "loop": "stock",
+  "median_step_seconds": 5.159593343734741,
+  "micro_batch": 4,
+  "options": [
+   "--micro-batch",
+   "4",
+   "--loop",
+   "stock",
+   "--experts",
+   "device",
+   "--fix",
+   "attn_4bit=false"
+  ],
+  "refused": [],
+  "screen": ""
+ },
+ "finalist_run": {
+  "alive_seconds": 625.549766623415,
+  "card": {
+   "another_program": {},
+   "busy_samples": 538,
+   "clock_mhz": 2775.0,
+   "hottest_c": 61.0,
+   "watts": 352.45500000000004
+  },
+  "card_peak_mib": 23683,
+  "card_unanswered": 0,
+  "code": 0,
+  "device_peak_bytes": 22646436352,
+  "ending": null,
+  "host_held_peak_bytes": 2920734720,
+  "host_required_peak_bytes": 2768084992,
+  "last_line": "receipt: local: Qwen3-30B-A3B-device-grouped_nf4-t4096-20261231T022552Z-85eb0a03.json",
+  "loss": {
+   "branch": "chunked",
+   "calls": {
+    "chunked_calls": 213,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 0,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "chunk_tokens": 512,
+   "gate_bytes": 1073741824,
+   "logits_width": 151936,
+   "source": "experts4bit_qlora CHUNKED_LM_LOSS_STATS, counted over this run's training loop"
+  },
+  "median_step_seconds": 5.1732481718063354,
+  "memory_lines": [],
+  "options": [
+   "--micro-batch",
+   "4",
+   "--loop",
+   "stock",
+   "--experts",
+   "device",
+   "--fix",
+   "attn_4bit=false"
+  ],
+  "paths": {
+   "adapters": {
+    "grouped_mm": 0,
+    "loop": 1514,
+    "padded": 0,
+    "padded_bucketed": 39382
+   },
+   "buckets": {
+    "admitted": 0,
+    "byte_refused": 1514,
+    "too_big": 0
+   },
+   "gradients": {
+    "decoded": 0,
+    "dense": 0,
+    "grouped_mm": 0,
+    "kernel": 20448,
+    "loop": 0
+   },
+   "loss": {
+    "chunked_calls": 213,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 1,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "optimizer_step": {
+    "peak_before": 22646436352,
+    "raised_to": null,
+    "steps": 106
+   },
+   "rotary": {
+    "calls": 20448,
+    "patched_modules": 1
+   }
+  },
+  "planned_device_bytes": 24747703680,
+  "planned_host_bytes": 3221225472,
+  "rc": 0,
+  "seconds": 626.4382468005642,
+  "stuck": false,
+  "system_kills": [
+   0,
+   0
+  ],
+  "way": {
+   "attn_4bit": false,
+   "experts": "device",
+   "grad_accum": 2,
+   "loop": "stock",
+   "micro_batch": 4,
+   "ways": [
+    {
+     "from_update": 1,
+     "loop": "stock",
+     "micro_batch": 4,
+     "to_update": 106,
+     "why": "chosen"
+    }
+   ]
+  }
+ },
+ "first_use": {
+  "install": {
+   "exit": 0,
+   "gpu": "NVIDIA GeForce RTX 4090, 595.99.02",
+   "refusal": null,
+   "seconds": 371,
+   "torch_index": "cu130",
+   "verdict": "PASS",
+   "versions": {
+    "bitsandbytes": "0.51.0",
+    "experts4bit-qlora": "0.61.0",
+    "grouped-nf4-gemm": "0.54.0",
+    "loggetta": "0.8.0",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.1"
+   }
+  },
+  "no compiler": {
+   "refusal": "the plan was refused (exit 2): no working C compiler: no C compiler: CC is unset and neither gcc nor clang is on PATH. The training and serving kernels are Triton kernels, and Triton compiles a small helper against Python.h the first time it runs, so the run would fail after the download",
+   "verdict": "PASS"
+  }
+ },
+ "looks_wrong": [],
+ "no_finalist": null,
+ "optimizer_test": {
+  "tests": [
+   "PASSED test_optimizer_copy.py::test_on_a_card[dtype0]",
+   "PASSED test_optimizer_copy.py::test_on_a_card[dtype1]"
+  ],
+  "verdict": "PASS"
+ },
+ "pins": {
+  "card": [
+   "NVIDIA GeForce RTX 4090",
+   "595.99.02",
+   "24564",
+   "247",
+   "4",
+   "16"
+  ],
+  "card_bytes": 25249579008,
+  "link": {
+   "link_h2d_gbps": 25.530261877425474,
+   "link_h2d_probe": "256 MiB pinned x5, median"
+  },
+  "ram_gib": 45.0,
+  "versions": {
+   "accelerate": "1.16.0",
+   "annotated-doc": "0.0.7",
+   "annotated-types": "0.9.0",
+   "anyio": "4.17.0",
+   "bitsandbytes": "0.51.0",
+   "click": "8.5.1",
+   "cuda-bindings": "13.5.1",
+   "cuda-pathfinder": "1.10.0",
+   "cuda-toolkit": "13.0.3.0",
+   "datasets": "5.2.0",
+   "dill": "0.4.1",
+   "experts4bit-qlora": "0.61.0",
+   "filelock": "4.6.1",
+   "fsspec": "2026.9.0",
+   "grouped-nf4-gemm": "0.54.0",
+   "h11": "0.16.0",
+   "hf-xet": "1.8.2",
+   "httpcore2": "2.18.4",
+   "httpx2": "2.18.4",
+   "huggingface-hub": "2.9.0",
+   "idna": "3.22",
+   "jinja2": "3.1.6",
+   "kernels": "0.19.3",
+   "loggetta": "0.8.0",
+   "markdown-it-py": "4.4.0",
+   "markupsafe": "3.0.3",
+   "mdurl": "0.1.2",
+   "mpmath": "1.3.0",
+   "multiprocess": "0.70.19",
+   "networkx": "3.6.1",
+   "numpy": "2.4.6",
+   "nvidia-cublas": "13.1.1.3",
+   "nvidia-cuda-cupti": "13.0.85",
+   "nvidia-cuda-nvrtc": "13.0.88",
+   "nvidia-cuda-runtime": "13.0.96",
+   "nvidia-cudnn-cu13": "9.24.0.43",
+   "nvidia-cufft": "12.0.0.61",
+   "nvidia-cufile": "1.15.1.6",
+   "nvidia-curand": "10.4.0.35",
+   "nvidia-cusolver": "12.0.4.66",
+   "nvidia-cusparse": "12.6.3.3",
+   "nvidia-cusparselt-cu13": "0.8.1",
+   "nvidia-nccl-cu13": "2.30.7",
+   "nvidia-nvjitlink": "13.5.79",
+   "nvidia-nvshmem-cu13": "3.4.5",
+   "nvidia-nvtx": "13.0.85",
+   "packaging": "26.4",
+   "pandas": "3.1.2",
+   "peft": "0.22.0",
+   "pip": "26.3.1",
+   "psutil": "7.2.2",
+   "pyarrow": "27.0.0",
+   "pydantic": "2.14.4",
+   "pydantic-core": "2.50.5",
+   "pygments": "2.21.1",
+   "python-dateutil": "4.0.0",
+   "pyyaml": "6.0.5",
+   "regex": "2026.12.32",
+   "rich": "15.0.0",
+   "safetensors": "0.8.0",
+   "setuptools": "78.1.0",
+   "shellingham": "1.5.4",
+   "sympy": "1.14.0",
+   "tokenizers": "0.23.3",
+   "tomlkit": "0.15.3",
+   "torch": "2.14.1+cu130",
+   "tqdm": "4.70.2",
+   "transformers": "5.27.1",
+   "triton": "3.8.0",
+   "truststore": "0.10.5",
+   "typer": "0.35.0",
+   "typing-extensions": "4.16.0",
+   "typing-inspection": "0.4.5",
+   "tzdata": "2026.6",
+   "xxhash": "4.1.0"
+  }
+ },
+ "run_id": "lgc4-4090-2",
+ "schema": "lgc/1",
+ "screens": {
+  "card": {
+   "first": [
+    {
+     "device_peak_bytes": 22639029760,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 20837815808,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 4,
+       "padded": 0,
+       "padded_bucketed": 1148
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 4,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 6,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 576,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      5.9794652462005615,
+      5.158621788024902,
+      5.143052101135254
+     ]
+    },
+    {
+     "device_peak_bytes": null,
+     "error": "OutOfMemoryError: CUDA out of memory. Tried to allocate 512.00 MiB. GPU 0 has a total capacity of 23.52 GiB of which 317.69 MiB is free. Including non-PyTorch memory, this process has 22.96 GiB memory in use. Of the allocated memory 20.57 GiB is allocated by PyTorch, and 1.92 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)",
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 8,
+     "optimizer_step_peak_bytes": 20784151552,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 233,
+       "padded": 0,
+       "padded_bucketed": 25
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 233,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 96,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 1,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 129,
+       "patched_modules": 0
+      }
+     },
+     "status": "DOES_NOT_FIT",
+     "step_seconds": null
+    }
+   ],
+   "second": [
+    {
+     "device_peak_bytes": 22631014400,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 20831292416,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 24,
+       "padded": 0,
+       "padded_bucketed": 2280
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 24,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      5.1476781368255615,
+      5.15483546257019,
+      5.149249792098999,
+      5.162703275680542,
+      5.167285203933716,
+      5.159593343734741
+     ]
+    }
+   ]
+  },
+  "host": {
+   "first": [
+    {
+     "device_peak_bytes": 12976533504,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "stock",
+     "micro_batch": 1,
+     "optimizer_step_peak_bytes": 6186208256,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 5472,
+       "padded_bucketed": 0
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 2304,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 0,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 33,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 3
+      },
+      "rotary": {
+       "calls": 2736,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      22.548662424087524,
+      8.019055604934692,
+      7.9600749015808105
+     ]
+    },
+    {
+     "device_peak_bytes": 7980590592,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 2,
+     "optimizer_step_peak_bytes": 6193935872,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 0,
+       "padded_bucketed": 2304
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 3
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      6.255682468414307,
+      6.100383758544922,
+      6.05293607711792
+     ]
+    },
+    {
+     "device_peak_bytes": 8462018048,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 6182855168,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 2,
+       "padded": 0,
+       "padded_bucketed": 1150
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 2,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 6,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 3
+      },
+      "rotary": {
+       "calls": 576,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      5.779313087463379,
+      5.795932054519653,
+      5.809982538223267
+     ]
+    },
+    {
+     "device_peak_bytes": 7846532096,
+     "error": null,
+     "loop": "stock",
+     "loss": "stock",
+     "micro_batch": 1,
+     "optimizer_step_peak_bytes": 6181119488,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 4608,
+       "padded_bucketed": 0
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 2304,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 0,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 24,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 2304,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      16.579473733901978,
+      16.575849294662476,
+      16.592743396759033
+     ]
+    },
+    {
+     "device_peak_bytes": 7085865984,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 2,
+     "optimizer_step_peak_bytes": 6185784832,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 0,
+       "padded_bucketed": 2304
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      10.176560163497925,
+      10.182342767715454,
+      10.201466083526611
+     ]
+    },
+    {
+     "device_peak_bytes": 7982123520,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 6181409280,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 2,
+       "padded": 0,
+       "padded_bucketed": 1150
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 2,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 6,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 576,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      7.542651176452637,
+      7.558016300201416,
+      7.5636162757873535
+     ]
+    },
+    {
+     "device_peak_bytes": 9125117952,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 8,
+     "optimizer_step_peak_bytes": 6172770816,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 522,
+       "padded": 0,
+       "padded_bucketed": 54
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 522,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 288,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 3,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 288,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      6.143479347229004,
+      6.161448001861572,
+      6.152731657028198
+     ]
+    }
+   ],
+   "second": [
+    {
+     "device_peak_bytes": 9124849152,
+     "error": null,
+     "loop": "stock",
+     "loss": "chunked",
+     "micro_batch": 8,
+     "optimizer_step_peak_bytes": 6179391488,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 1036,
+       "padded": 0,
+       "padded_bucketed": 116
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 1036,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 576,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 6,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 0
+      },
+      "rotary": {
+       "calls": 576,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      6.138878345489502,
+      6.157261848449707,
+      6.158452272415161,
+      6.171760320663452,
+      6.1744468212127686,
+      6.163282155990601
+     ]
+    },
+    {
+     "device_peak_bytes": 7983022592,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 2,
+     "optimizer_step_peak_bytes": 6195090944,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 0,
+       "padded": 0,
+       "padded_bucketed": 4608
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 0,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 2304,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 24,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 6
+      },
+      "rotary": {
+       "calls": 2304,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      6.068522214889526,
+      6.07596230506897,
+      6.119800329208374,
+      6.119101524353027,
+      6.076155185699463,
+      6.060024261474609
+     ]
+    },
+    {
+     "device_peak_bytes": 8463188992,
+     "error": null,
+     "loop": "layer_major",
+     "loss": "chunked",
+     "micro_batch": 4,
+     "optimizer_step_peak_bytes": 6195373056,
+     "paths": {
+      "adapters": {
+       "grouped_mm": 0,
+       "loop": 24,
+       "padded": 0,
+       "padded_bucketed": 2280
+      },
+      "buckets": {
+       "admitted": 0,
+       "byte_refused": 24,
+       "too_big": 0
+      },
+      "gradients": {
+       "decoded": 0,
+       "dense": 0,
+       "grouped_mm": 0,
+       "kernel": 1152,
+       "loop": 0
+      },
+      "loss": {
+       "chunked_calls": 12,
+       "eval_chunked_calls": 0,
+       "eval_stock_calls": 0,
+       "patched": 0,
+       "runtime_refusals": 0,
+       "small_calls": 0,
+       "stock_calls": 0,
+       "updates_chunked": 0,
+       "updates_whole": 6
+      },
+      "rotary": {
+       "calls": 1152,
+       "patched_modules": 0
+      }
+     },
+     "status": "TIMED",
+     "step_seconds": [
+      5.773521661758423,
+      5.808748245239258,
+      5.814113616943359,
+      5.7820351123809814,
+      5.7888689041137695,
+      5.834695339202881
+     ]
+    }
+   ]
+  }
+ },
+ "tool_calls": {
+  "by_step": [
+   {
+    "held": [
+     [
+      300
+     ],
+     [
+      301
+     ],
+     [
+      302
+     ],
+     [
+      303
+     ],
+     [
+      304
+     ],
+     [
+      305
+     ],
+     [
+      306
+     ],
+     [
+      307
+     ]
+    ],
+    "id": "api-5714",
+    "largest": 26.0,
+    "layers": 48,
+    "tokens": 308,
+    "worst_difference": 1.765625
+   },
+   {
+    "held": [
+     [
+      443
+     ],
+     [
+      444
+     ],
+     [
+      445
+     ],
+     [
+      446
+     ],
+     [
+      447
+     ],
+     [
+      448
+     ],
+     [
+      449
+     ],
+     [
+      450
+     ]
+    ],
+    "id": "api-9460",
+    "largest": 25.5,
+    "layers": 48,
+    "tokens": 451,
+    "worst_difference": 1.90625
+   },
+   {
+    "held": [
+     [
+      299
+     ],
+     [
+      300
+     ],
+     [
+      301
+     ],
+     [
+      302
+     ],
+     [
+      303
+     ],
+     [
+      304
+     ],
+     [
+      305
+     ],
+     [
+      306
+     ]
+    ],
+    "id": "api-5024",
+    "largest": 27.25,
+    "layers": 48,
+    "tokens": 307,
+    "worst_difference": 2.0625
+   },
+   {
+    "held": [
+     [
+      655
+     ],
+     [
+      656
+     ],
+     [
+      657
+     ],
+     [
+      658
+     ],
+     [
+      659
+     ],
+     [
+      660
+     ],
+     [
+      661
+     ],
+     [
+      662
+     ]
+    ],
+    "id": "api-11140",
+    "largest": 28.125,
+    "layers": 48,
+    "tokens": 663,
+    "worst_difference": 1.5
+   },
+   {
+    "held": [
+     [
+      374
+     ],
+     [
+      375
+     ],
+     [
+      376
+     ],
+     [
+      377
+     ],
+     [
+      378
+     ],
+     [
+      379
+     ],
+     [
+      380
+     ],
+     [
+      381
+     ]
+    ],
+    "id": "api-4093",
+    "largest": 24.625,
+    "layers": 48,
+    "tokens": 382,
+    "worst_difference": 2.3125
+   }
+  ],
+  "items": 0,
+  "not_counted": "it ended before both models had answered a question"
+ },
+ "verdict": "READ"
+}

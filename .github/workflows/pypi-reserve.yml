@@ -1,36 +1,52 @@
 name: Publish Loggetta to PyPI
 
+# Publishing the draft release starts this, and nothing else does. It builds nothing: it takes the files that hang on the release, refuses
+# them if one is missing, is not this tag's or is not what was tested, and uploads the wheel and the source archive as they are.
 on:
   release:
-    types: [published]       # a GitHub release publishes to PyPI, so the two always match
-  workflow_dispatch:
+    types: [published]
 
 permissions:
   contents: read
 
+env:
+  TAG: ${{ github.event.release.tag_name }}
+
 jobs:
-  publish:
+  # packages from the index run here, so this job has no right to publish
+  check:
     runs-on: ubuntu-24.04
-    environment: pypi-reserve
-    permissions:
-      id-token: write
-      contents: read
+    outputs:
+      sums: ${{ steps.files.outputs.sums }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Build distribution
-        run: |
-          python -m pip install --upgrade build twine
-          python -m build --outdir dist
-          python -m twine check dist/*
+      - name: Take the release's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --dir files
 
-      - name: Smoke test wheel
+      - name: Refuse what was not tested or is not finished
+        id: files
+        run: |
+          set -o pipefail
+          python scripts/check_release.py files --tag "$TAG" --out dist | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "sums<<END"; (cd dist && shasum -a 256 *); echo END; } >> "$GITHUB_OUTPUT"
+
+      - name: The page is one the index can show
+        run: |
+          python -m pip install --upgrade twine
+          python -m twine check --strict dist/*
+
+      - name: The wheel installs and starts
         run: |
           python -m venv /tmp/loggetta-release
-          WHEEL=$(echo dist/*.whl)
+          WHEEL=$(echo "$PWD"/dist/*.whl)
           /tmp/loggetta-release/bin/pip install "$WHEEL"
           # Import the installed wheel, never the source tree left in the working directory.
           cd "$(mktemp -d)"
@@ -46,7 +62,39 @@ jobs:
           PY2
           /tmp/loggetta-release/bin/loggetta --help >/dev/null
 
+  # installs nothing: the same files once more, the same check, and the same digests as above
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    environment: pypi-reserve
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Take the release's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --dir files
+
+      - name: Refuse anything but the files that were checked
+        env:
+          SUMS: ${{ needs.check.outputs.sums }}
+        run: |
+          python3 scripts/check_release.py files --tag "$TAG" --out dist
+          NOW=$(cd dist && shasum -a 256 *)
+          [ -n "$SUMS" ] && [ "$NOW" = "$SUMS" ] || { printf 'REFUSED: other files than the checked ones\n%s\n' "$NOW"; exit 1; }
+
       - name: Publish to PyPI with Trusted Publishing
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086    # v1.14.3
         with:
           packages-dir: dist/
+
+  after:
+    needs: publish                                       # not on the release itself: a slow upload would read as a false failure
+    uses: ./.github/workflows/after-publishing.yml
+    with:
+      version: ${{ github.event.release.tag_name }}

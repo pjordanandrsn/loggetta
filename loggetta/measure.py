@@ -2,12 +2,15 @@
 
 * device, allocator view: ``torch.cuda.max_memory_allocated`` / ``max_memory_reserved`` (measured);
 * device, driver view: this process's ``used_memory`` from ``nvidia-smi --query-compute-apps``, sampled on a thread
-  (measured; the difference to the allocator's reserved peak is the CUDA context and library workspaces);
+  (measured; the difference to the allocator's reserved peak is the CUDA context and library workspaces). In a container
+  the driver may list this process under the host's number for it: then it is found by a block it takes and gives back;
 * host: ``VmHWM`` (peak resident set) and ``VmRSS`` from ``/proc/self/status`` (measured);
 * provenance: git commits of the source trees actually imported, distribution versions, the command line.
 """
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import hashlib
 import os
 import shutil
@@ -15,6 +18,37 @@ import subprocess
 import sys
 import threading
 import time
+
+
+#: What :meth:`DriverMemorySampler._find` takes for a moment: an odd size, so that no other program's own growth looks like it
+BLOCK = 194 << 20
+
+
+@contextlib.contextmanager
+def driver_block(device: int, size: int = BLOCK):
+    """``size`` bytes of the card held for the ``with`` body, taken from the driver itself: PyTorch's own figures and its cache
+    do not change. OSError when the driver gives none."""
+    cuda = ctypes.CDLL("libcuda.so.1")
+
+    def call(name, *args):
+        if code := getattr(cuda, name)(*args):
+            raise OSError(f"{name} ended with {code}")
+
+    card, context, block = ctypes.c_int(), ctypes.c_void_p(), ctypes.c_uint64()
+    call("cuDeviceGet", ctypes.byref(card), device)
+    call("cuDevicePrimaryCtxRetain", ctypes.byref(context), card)            # the context PyTorch uses, not a second one
+    try:
+        call("cuCtxPushCurrent_v2", context)
+        try:
+            call("cuMemAlloc_v2", ctypes.byref(block), ctypes.c_size_t(size))
+            try:
+                yield
+            finally:
+                call("cuMemFree_v2", block)
+        finally:
+            cuda.cuCtxPopCurrent_v2(ctypes.byref(ctypes.c_void_p()))
+    finally:
+        cuda.cuDevicePrimaryCtxRelease_v2(card)
 
 
 class DriverMemorySampler:
@@ -33,17 +67,45 @@ class DriverMemorySampler:
         self.phase_anon_peak = 0
         self._stop = threading.Event()
         self._smi = shutil.which("nvidia-smi")
+        #: the number the driver lists this process under, and whether that is another one than its own (see :meth:`_find`)
+        self._pid, self.found_by_block = str(os.getpid()), False
         self._t = threading.Thread(target=self._run, daemon=True)
 
-    def _read(self):
+    def _listed(self) -> dict:
+        """``{process number: bytes}`` as the driver lists them; a process on several cards counts with its first."""
         out = subprocess.run([self._smi, "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=10).stdout
-        pid = str(os.getpid())
+        listed = {}
         for line in out.splitlines():
             p, _, mib = line.partition(",")
-            if p.strip() == pid and mib.strip().isdigit():
-                return int(mib.strip()) << 20
-        return None
+            if mib.strip().isdigit():
+                listed.setdefault(p.strip(), int(mib.strip()) << 20)
+        return listed
+
+    def _find(self):
+        """In a container the driver may list this process under the number it has on the host. Then it is the one entry that
+        grows by exactly :data:`BLOCK` while this process holds that much more, and shrinks by it again. No such entry, or
+        more than one: nothing is taken for ours, and the run says that it was not measured."""
+        torch = sys.modules.get("torch")
+        if not self._smi or torch is None or not torch.cuda.is_initialized():
+            return
+        for _ in range(3):                                                   # the driver may be busy, or an answer lost
+            try:
+                before = self._listed()
+                if not before or self._pid in before:
+                    return
+                with driver_block(torch.cuda.current_device()):
+                    during = self._listed()
+                after = self._listed()
+            except (subprocess.SubprocessError, OSError, AttributeError):
+                continue
+            moved = [p for p, held in during.items() if held - before.get(p, held) == held - after.get(p, held) == BLOCK]
+            if len(moved) == 1:
+                self._pid, self.found_by_block = moved[0], True
+                return
+
+    def _read(self):
+        return self._listed().get(self._pid)
 
     def _run(self):
         while not self._stop.is_set():
@@ -83,6 +145,7 @@ class DriverMemorySampler:
         self.phase_anon_peak = anon_now
 
     def __enter__(self):
+        self._find()
         self._t.start()
         return self
 
@@ -193,6 +256,14 @@ E4B_VALUE_KNOBS = (
     # grouped-nf4-gemm's tile heights for the input gradient and the prefill
     "E4B_BACKWARD_PREFETCH", "E4B_BACKWARD_INDEX_CACHE", "E4B_DOWN_SKIP", "E4B_ROUTE_PLAN_REUSE", "E4B_EXPERT_ADAPTER",
     "E4B_LORA_INIT", "E4B_HYBRID_TRAIN_GATHER", "GNF4_DGRAD_TILE_RULE", "GNF4_PREFILL_TILE_MAX",
+    # experts4bit-qlora 0.61.0's room for the driver, which takes card memory from the run, and grouped-nf4-gemm 0.54.0's one
+    # upload of a grouping's tables
+    "E4B_DRIVER_MARGIN_MIB", "GNF4_ONE_UPLOAD",
+    # the same two's switches for padded training batches: the attention without the padding's mask, the experts without its places,
+    # and the size from which an expert's weights are decoded once
+    "E4B_TRAIN_PAD_MASK", "E4B_TRAIN_PAD_EXPERTS", "GNF4_DECODED_FROM_ROWS",
+    # the peak under which its trainer keeps whole decoder layers instead of recomputing them
+    "E4B_TRAIN_KEEP_LAYERS_GB",
 )
 #: a name with one of these as a whole "_"-separated word names a credential: its value is NEVER recorded or hashed, even
 #: if it is ever added to E4B_VALUE_KNOBS by mistake (a test also keeps it off that list). "TOKENS" (a count) is not one

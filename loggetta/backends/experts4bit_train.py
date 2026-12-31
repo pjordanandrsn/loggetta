@@ -62,18 +62,17 @@ def _stored_expert_tensors(base) -> dict:
 
 def _expert_digest(model, layers=(0, -1)) -> dict:
     """sha256 of the frozen expert bytes as stored (packed codes + absmax, fp32 or double-quantized) of a few stacks,
-    wherever they live (device or host home)."""
+    wherever they live: on the card, or in the host home. With a home, the card holds a passing copy: none, the whole
+    stack, or, after an update that ran in one part, only the experts its tokens went to. That copy is never read."""
     import torch
     from experts4bit_qlora import ExpertsNbit, offload_handles
 
     bases = [m for m in model.modules() if isinstance(m, ExpertsNbit)]
-    handles = list(offload_handles(model))                      # one per layer under host residency, else empty
+    homes = {id(h.base): h.home for h in offload_handles(model)}    # one per layer under host residency, else empty
     out = {}
     for li in layers:
-        base = bases[li]
-        tensors = _stored_expert_tensors(base)
-        if tensors["gate_up_proj"].numel() == 0 and handles:   # offloaded: the bytes are in the host home
-            tensors = dict(handles[li].home)
+        home = homes.get(id(bases[li]))
+        tensors = _stored_expert_tensors(bases[li]) if home is None else dict(home)
         sha = hashlib.sha256()
         for n in sorted(tensors):
             if tensors[n] is not None:
@@ -128,6 +127,7 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
     from ..data import TrainingData, prepare_data
     from ..measure import DriverMemorySampler, proc_status
     from ..pace import Way
+    from .experts4bit import loss_rule
     from .experts4bit_adapters import V2Unavailable, adapter_schema, save_adapter, v2_preflight, validate_target
 
     target = validate_target(adapter_dir) if adapter_dir is not None else None
@@ -157,8 +157,9 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
                 "data_prepare_seconds": data_seconds, "data_token_cache_bytes": prepared.info["token_cache_bytes"]}
         with DriverMemorySampler() as smi:
             t0 = time.time()
-            prep = prepare_qlora_training(plan.model["model"], QLoRASetup(**plan.selected.setup), device=device,
-                                          revision=plan.model.get("revision"))
+            with loss_rule(plan.workload):
+                prep = prepare_qlora_training(plan.model["model"], QLoRASetup(**plan.selected.setup), device=device,
+                                              revision=plan.model.get("revision"))
             meas["load_seconds"] = time.time() - t0
             meas["load_device_peak_bytes"] = torch.cuda.max_memory_allocated() if is_cuda else None
             meas["host_anon_after_load_bytes"] = proc_status().get("RssAnon")
@@ -184,7 +185,8 @@ def run(plan, *, seed: int = 0, warmup: int = 2, log=print, adapter_dir: str | N
                              pace={"ways": Way.from_plan(plan), "started": started, "hours": hours}, saves=saves)
         out["engaged"] = dict(prep.report)
         if before is not None:
-            out["engaged"]["chunked_lm_loss"] = loss_branch(prep.model, before, loss_branch_counters())
+            with loss_rule(plan.workload):
+                out["engaged"]["chunked_lm_loss"] = loss_branch(prep.model, before, loss_branch_counters())
         if target is not None:
             out["artifacts"] = {}
             if out["status"] not in TRAINED_STATUSES:
@@ -236,11 +238,11 @@ def _base_files(plan) -> str | None:
     """experts4bit-qlora's fingerprint of the base's files; None while they are not on this disk, or with a release that has none."""
     try:
         from experts4bit_qlora.resume import base_fingerprint
-        from huggingface_hub import snapshot_download
+
+        from ..model import local_snapshot
 
         model = plan.model["model"]
-        return base_fingerprint(model if os.path.isdir(model) else snapshot_download(
-            model, revision=plan.model.get("revision"), local_files_only=True))
+        return base_fingerprint(model if os.path.isdir(model) else str(local_snapshot(model, plan.model.get("revision"))))
     except (ImportError, OSError, ValueError):
         return None
 
@@ -450,7 +452,7 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
         digest_before, b_norm_before = at.start["digest"], at.start["b_norm"]
         if pace and pace["ways"]:
             pace = {**pace, **saves.pace(pace["ways"])}
-    began = at.updates
+    began, looked, waiting = at.updates, False, QUERY_KEY
     model.train()
     sync()
     if is_cuda:
@@ -506,6 +508,11 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
             at.updates = step + 1
             at.step_seconds.append(time.time() - ts)
             at.losses.append(acc)
+            if waiting and lrs[step] > 0:                    # a warm-up may begin at 0, and then nothing has moved yet
+                waiting = () if trains_query_and_key(w.update_rows(step), blocks, masks, positions) else QUERY_KEY
+                if not looked or not waiting:
+                    looked = True
+                    every_adapter_moved(model, step, waiting)
             if step == began or (step + 1) % 5 == 0 or step + 1 == w.steps:
                 log(f"  step {step + 1}/{w.steps}  loss {acc:.4f}  {at.step_seconds[-1]:.2f}s  "
                     f"peak {(torch.cuda.max_memory_allocated() / GiB if is_cuda else 0):.2f} GiB", flush=True)
@@ -525,6 +532,8 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     time.sleep(2 * smi.interval)                          # let the sampler see the end state
     meas["driver_process_peak_bytes"] = smi.peak or None
     meas["driver_samples"] = smi.samples
+    if getattr(smi, "found_by_block", False):             # listed under the host's process number (measure.DriverMemorySampler._find)
+        meas["driver_found_by_block"] = True
     unmeasured = driver_unmeasured(smi, is_cuda)
     if unmeasured:
         meas["driver_unmeasured"] = unmeasured
@@ -563,6 +572,47 @@ def train_loop(model, trainable, model_id, w, smi, meas, *, revision=None, seed=
     return {"measured": meas, "correctness": correctness, "data": data_info, "status": status,
             **({} if record is None else {"pace": record}),
             **({} if saves is None else {"saves": saves.record(), "continued": saves.note()})}
+
+
+class UntrainedAdapters(ValueError):
+    pass
+
+
+#: the projections whose adapters may rightly get no gradient (:func:`trains_query_and_key`)
+QUERY_KEY = ("q_proj", "k_proj")
+
+
+def trains_query_and_key(rows, blocks, masks=None, positions=None) -> bool:
+    """Whether an update over ``rows`` surely has something to teach the adapters of query and key. They learn from how attention is shared
+    out between earlier tokens. A prediction that sees one token, or equal ones, has nothing to share out, and their gradient is rightly
+    zero. So one trained token must have two different ones right before it, in its own example (``positions``). That is cautious: it also
+    passes over a token whose last two are equal while an earlier one differs, and the check waits for the next update."""
+    import numpy as np
+
+    at = slice(rows[0], rows[-1] + 1)
+    ids = np.asarray(blocks[at])
+    seen = ids[:, 1:-1] != ids[:, :-2]                       # column i: what the token in column i + 2 sees right before it
+    if positions is not None:
+        seen = seen & (np.asarray(positions[at])[:, 2:] >= 2)
+    if masks is not None:
+        seen = seen & (np.asarray(masks[at])[:, 2:] != 0)
+    return bool(seen.any())
+
+
+def every_adapter_moved(model, step: int, waiting=()) -> None:
+    """Every trained ``lora_B`` starts at zero, and the first update with a learning rate changes it; ``waiting`` names the projections it
+    may have had nothing to teach. One that is still all zero gets no gradient: the run would end well and leave a part of the model
+    untrained. A layer's experts share one tensor, so an expert that no token has reached yet does not count."""
+    import torch
+
+    trained = [(n, p) for n, p in model.named_parameters() if p.requires_grad and "lora_B" in n]
+    moved = torch.stack([p.detach().any() for _, p in trained]).tolist() if trained else []
+    still = [n for (n, _), ok in zip(trained, moved) if not ok and not set(waiting) & set(n.split("."))]
+    if still:
+        raise UntrainedAdapters(
+            f"after update {step + 1}, {len(still)} of {len(trained)} trained adapters are still all zero: {', '.join(still[:3])}"
+            f"{', ...' if len(still) > 3 else ''}. They get no gradient, so the run would leave them untrained; it stops here. The fault is in the "
+            "software and not in your data: use the newest experts4bit-qlora and grouped-nf4-gemm, and leave out any --fix")
 
 
 class HalfStep(OutOfMemory):

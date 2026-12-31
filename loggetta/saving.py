@@ -182,8 +182,8 @@ class Saves:
                 self._save()
             except (OSError, ValueError) as e:
                 raise OSError(f"the first save could not be written, so the run stops: {e}") from None
-            self._log(f"The run saves its state in {self.path}, every {self.minutes:g} minutes. If it is interrupted: "
-                      f"train --resume {self.path}", flush=True)
+            self._log(f"The run saves its state in {self.path}, every {self.minutes:g} minutes (--save-minutes 0 switches this off). "
+                      f"If it is interrupted: train --resume {self.path}", flush=True)
         else:
             self.at = read(self.path / SAVES, model, optimizer, self.identity, self._log)
             self.at.starts.append(len(self.at.step_seconds))

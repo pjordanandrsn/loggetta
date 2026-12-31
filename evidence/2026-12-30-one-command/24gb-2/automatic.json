@@ -1,0 +1,3165 @@
+{
+ "artifacts": {
+  "adapter": {
+   "format": "backend-adapter/2",
+   "manifest": "adapter_manifest.json",
+   "path": "local: automatic",
+   "sha256": "b398ed6805650a7e34987030eaba658b2e63e8080fbd114f92b50f7c9227edd4",
+   "tensor_count": 576,
+   "trainable_numel": 321257472,
+   "weights": "adapter.safetensors"
+  }
+ },
+ "backend": "experts4bit",
+ "comparison": {
+  "device_allocator": {
+   "derived_part": 20607925632,
+   "estimated": 22868655488,
+   "heuristic_part": 2260729856,
+   "measured": 22643953152,
+   "ratio": 0.9902,
+   "residual": -224702336,
+   "what": "PyTorch allocator peak during training vs the estimate without the context and reserve lines"
+  },
+  "device_driver": {
+   "estimated": 24747703680,
+   "measured": 24670896128,
+   "ratio": 0.9969,
+   "residual": -76807552,
+   "what": "driver-reported process peak vs the full device estimate"
+  },
+  "host": {
+   "estimated": 3221225472,
+   "measured": 3515015168,
+   "ratio": 1.0912,
+   "residual": 293789696,
+   "what": "peak of anonymous + shared RSS (pinned memory included, mapped checkpoint pages excluded; load transients included) vs the host estimate"
+  }
+ },
+ "continued": {
+  "at_updates": [],
+  "times": 0,
+  "updates": 106
+ },
+ "correctness": {
+  "adapter_B_norm_after": 204.39433705061674,
+  "adapter_B_norm_before": 0.0,
+  "adapters_moved": true,
+  "all_finite": true,
+  "frozen_expert_bytes_unchanged": true,
+  "frozen_expert_checked_stacks": [
+   "stack[0]",
+   "stack[-1]"
+  ],
+  "frozen_expert_digest": {
+   "stack[-1]": "de41adcac74940b75000b3eefb8054e1bf40db1bab0cc8faac0940c1a7b2ee37",
+   "stack[0]": "c4c7d10c3994be2eec31a20c5601d2931b862e371bcb1ddfcc63b16a08fc4e28"
+  },
+  "loss_decreased": true,
+  "loss_first_third_mean": 0.05963651454515336,
+  "loss_last_third_mean": 0.04642533827403267,
+  "losses": [
+   0.3589218824636191,
+   0.18387592490428667,
+   0.0719694981041054,
+   0.07503370867094158,
+   0.03195157866077834,
+   0.05952861045091526,
+   0.02941074751938383,
+   0.06872690547285612,
+   0.03458018455969633,
+   0.07413804843130276,
+   0.0589191578724917,
+   0.04337546006064527,
+   0.0968016030642714,
+   0.028547054221741405,
+   0.025756897123776705,
+   0.015908106237524346,
+   0.07168546724936058,
+   0.020658811143143697,
+   0.015323857644426765,
+   0.03598818748528734,
+   0.04739672205599285,
+   0.013587672326524379,
+   0.06737636067906654,
+   0.030013341680729298,
+   0.039099652794333466,
+   0.03836005651264994,
+   0.046887525214640166,
+   0.05920559367089918,
+   0.04410212062537036,
+   0.03670075886715132,
+   0.05545871591718077,
+   0.058311649110345615,
+   0.053342590100380005,
+   0.0480830622232895,
+   0.04825049596125977,
+   0.04588426351547241,
+   0.04242265453178655,
+   0.07626235042313625,
+   0.060677957784706096,
+   0.03238452515755024,
+   0.057037366846622514,
+   0.029022871155036302,
+   0.05236683530606752,
+   0.0705496609210968,
+   0.032423105846114235,
+   0.028172523232367228,
+   0.08704154525450833,
+   0.05424868698301649,
+   0.028288566592980076,
+   0.025252532826868367,
+   0.029117395635694265,
+   0.036279761767067153,
+   0.016734783708915582,
+   0.05962760630277319,
+   0.04226059404589663,
+   0.023625680177785123,
+   0.019261860877127196,
+   0.03245779646947833,
+   0.03930327830271294,
+   0.058736123222745414,
+   0.06718484418732779,
+   0.03056410442467887,
+   0.03145754027020049,
+   0.007108266488304866,
+   0.047593445953617336,
+   0.03202268235010865,
+   0.03935758943497801,
+   0.06106332008917026,
+   0.045069044693902674,
+   0.02941151625397713,
+   0.07207021077031407,
+   0.015498981146916573,
+   0.04877551547006557,
+   0.08119490467407534,
+   0.07750504560127162,
+   0.06405996105348141,
+   0.022002491601151652,
+   0.06369754697890641,
+   0.07597456611790171,
+   0.056800650751496,
+   0.0294416642828424,
+   0.036607122980939294,
+   0.03846890689944554,
+   0.048578858010758286,
+   0.024858716022241645,
+   0.07228184339418933,
+   0.13242658315441355,
+   0.013531845886040327,
+   0.034414500398183494,
+   0.056932968913780566,
+   0.02370935834158621,
+   0.09254404863729924,
+   0.03038201661890044,
+   0.030018879380077124,
+   0.016554884852591864,
+   0.049339266974777425,
+   0.04901967748059883,
+   0.02175929099580666,
+   0.07332207004224439,
+   0.020980883801226008,
+   0.039585658333994245,
+   0.02711657292198345,
+   0.05118942248213185,
+   0.034474917759473186,
+   0.06607281378423684,
+   0.005764403846114874
+  ],
+  "steps_without_trained_tokens": 0
+ },
+ "data": {
+  "blocks": 844,
+  "dataset": "local: train.jsonl",
+  "encoded_sha256": "75cce09eb1a019578d14521b1d532e7824cd27f0fbb969c4f5fe3e4ddfc931bb",
+  "examples_used": 1750,
+  "format": "chat",
+  "loss": "assistant tokens only: each assistant turn's text and its end-of-turn marker (chat), or the response and EOS (alpaca)",
+  "loss_mask_sha256": "6f8822e95316c3c06eeb745a5f3134c68ad3c1b255289f09b54fa96af64809e5",
+  "loss_tokens": 93560,
+  "options": {
+   "config": null,
+   "format": "auto",
+   "input_field": "input",
+   "instruction_field": "instruction",
+   "loss": "auto",
+   "messages_field": "messages",
+   "output_field": "output",
+   "packing": "auto",
+   "repeat": false,
+   "revision": null,
+   "shuffle": true,
+   "skip_empty_output": false,
+   "source": "local: train.jsonl",
+   "split": "train",
+   "text_field": "text"
+  },
+  "packing": "whole examples per row (truncated to the row), positions reset per example, padding masked; each example attends only to itself (transformers' packed-sequence masks)",
+  "packing_window": 64,
+  "passes": 1,
+  "position_sha256": "77778ced3daf11bb28963e446b2be1ee386bc86aa6fb170bf5121b39a64efd68",
+  "repeated": false,
+  "rows_per_pass": 844,
+  "seed": 0,
+  "seq_len": 1024,
+  "shuffled": true,
+  "source": {
+   "dataset_fingerprint": "376be744db2f35b4",
+   "kind": "local",
+   "path": "local: train.jsonl",
+   "sha256": "a09bc5724cc3f9f817a95e528852c4ca591405c30390ebce10dd0adec629f80a"
+  },
+  "source_rows": 1750,
+  "split": "train",
+  "token_cache_bytes": 11235328,
+  "token_encoding": "little-endian int64",
+  "token_stream_sha256": "b4d241cc00662598bf5b6f84101f3fbbe58309b709688970a0a996989a0d28a3",
+  "tokenizer": {
+   "class": "Qwen2Tokenizer",
+   "eos_token_id": 151645,
+   "name": "Qwen/Qwen3-30B-A3B"
+  },
+  "tokens": 864256,
+  "verified_against_plan": true
+ },
+ "engaged": {
+  "attention_lora_projections": 192,
+  "attn_quant": {
+   "blocksize": null,
+   "form": "bf16",
+   "nested": null,
+   "quant_type": null
+  },
+  "chunked_lm_loss": {
+   "branch": "chunked",
+   "calls": {
+    "chunked_calls": 221,
+    "eval_chunked_calls": 0,
+    "eval_stock_calls": 0,
+    "patched": 0,
+    "runtime_refusals": 0,
+    "small_calls": 0,
+    "stock_calls": 0,
+    "updates_chunked": 0,
+    "updates_whole": 0
+   },
+   "chunk_tokens": 512,
+   "gate_bytes": 1073741824,
+   "logits_width": 151936,
+   "source": "experts4bit_qlora CHUNKED_LM_LOSS_STATS, counted over this run's training loop"
+  },
+  "commit": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+  "dgrad": true,
+  "env_moe_keep_layers": null,
+  "expert_absmax": {
+   "form": "double-quantized",
+   "record": {
+    "compressed": 48,
+    "kept_fp32": null,
+    "requested": true,
+    "required": false
+   },
+   "stacks": 48
+  },
+  "fused_expert_modules": 48,
+  "fused_rmsnorm": 193,
+  "fused_rope": 1,
+  "lora_scale_applied": {
+   "attention": 2.0,
+   "experts": 2.0
+  },
+  "setup": {
+   "adapter_dtype": "bf16",
+   "alpha": 16,
+   "attention_adapter_dtype": null,
+   "attn_4bit": false,
+   "blocksize": 64,
+   "dgrad": true,
+   "expert_kernel": "grouped_nf4",
+   "expert_residency": "device",
+   "keep_layers_under_gb": null,
+   "keep_moe_layers": 0,
+   "output_kept": true,
+   "pin": true,
+   "quant_type": "nf4",
+   "r": 8,
+   "train_attention": true,
+   "train_experts": true
+  },
+  "train_fused_qkv": 0,
+  "train_gemm_route": "fused",
+  "trainable_numel": 321257472,
+  "versions": {
+   "bitsandbytes": "0.51.0",
+   "experts4bit-qlora": "0.61.0",
+   "grouped-nf4-gemm": "0.54.0",
+   "torch": "2.14.1+cu130",
+   "transformers": "5.27.1"
+  }
+ },
+ "hardware": {
+  "cpu": "Intel(R) Core(TM) Ultra 7 265KF",
+  "cpus": 19.2,
+  "gpu": {
+   "compute_capability": [
+    8,
+    9
+   ],
+   "driver": "595.99.02",
+   "index": 0,
+   "memory_free": 24988614656,
+   "memory_free_source": "reported",
+   "memory_total": 25757220864,
+   "name": "NVIDIA GeForce RTX 4090",
+   "pcie": [
+    1,
+    16,
+    4,
+    16
+   ],
+   "uuid_hash": "hmac-sha256:d47aa7986fd4f4da9481d78f98576be7"
+  },
+  "gpus": 1,
+  "platform": "Linux x86_64",
+  "ram_available": 47346905088,
+  "ram_available_source": "reported",
+  "ram_limit": 48318382080,
+  "torch": {
+   "available": true,
+   "cuda": "13.0",
+   "device_count": 1,
+   "note": "",
+   "version": "2.14.1+cu130",
+   "visible_devices": null
+  }
+ },
+ "load_bound": {
+  "available_at_execute_bytes": 47345635328,
+  "available_at_execute_source": "cgroup v2: limit - usage + reclaimable page cache (18.7 GiB of it is page cache)",
+  "available_at_plan_bytes": 47346905088,
+  "available_at_plan_source": "cgroup v2: limit - usage + reclaimable page cache (18.6 GiB of it is page cache)",
+  "basis": "inferred bound: host estimate + checkpoint weight files on disk; not measured, graded per receipt",
+  "bound_bytes": 64287801120,
+  "checkpoint_bytes": 61066575648,
+  "checkpoint_files": 16,
+  "checkpoint_source": "local Hub cache, Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+  "exceeds_available": true,
+  "held": true,
+  "host_estimate_bytes": 3221225472,
+  "measured_peak_bytes": 45611433984,
+  "measured_peak_source": "VmHWM over the whole run, the load included"
+ },
+ "measured": {
+  "adapter_preflight_seconds": 1.55832152441144,
+  "adapter_save_seconds": 5.019691567867994,
+  "cuda_context_bytes": 499122176,
+  "data_prepare_seconds": 1.171356257982552,
+  "data_token_cache_bytes": 11235328,
+  "device_peak_bytes": 22643953152,
+  "device_reserved_peak_bytes": 24171773952,
+  "driver_peak_before_training_bytes": 21187526656,
+  "driver_process_peak_bytes": 24670896128,
+  "driver_samples": 2257,
+  "host_anon_after_load_bytes": 3136077824,
+  "host_anon_peak_bytes": 3392061440,
+  "host_baseline_bytes": 1222287360,
+  "host_file_peak_bytes": 43862614016,
+  "host_peak_bytes": 45611433984,
+  "host_required_peak_bytes": 3515015168,
+  "host_shmem_peak_bytes": 1467228160,
+  "link_h2d_gbps": 25.53268855340245,
+  "link_h2d_probe": "256 MiB pinned x5, median",
+  "load_device_peak_bytes": 20125105664,
+  "load_seconds": 38.21744441986084,
+  "lr_first": 6.666666666666667e-05,
+  "lr_last": 2e-05,
+  "lr_peak": 0.0002,
+  "lr_schedule": "learning rate 0.0002: linear warmup over 3 step(s), then cosine decay to 2e-05",
+  "s_per_step_median": 5.174882531166077,
+  "step_seconds": [
+   6.124899625778198,
+   5.184346914291382,
+   5.1592631340026855,
+   5.158051252365112,
+   5.163078784942627,
+   5.478569269180298,
+   5.473636150360107,
+   5.472524642944336,
+   5.467999219894409,
+   5.171262979507446,
+   5.164644718170166,
+   5.159409284591675,
+   5.176726579666138,
+   5.154926776885986,
+   5.158087491989136,
+   5.158135175704956,
+   5.160973310470581,
+   5.162085056304932,
+   5.168704509735107,
+   5.159999132156372,
+   5.172765016555786,
+   5.162656545639038,
+   5.156590223312378,
+   5.167690277099609,
+   5.171298503875732,
+   5.151107549667358,
+   5.166581869125366,
+   5.177824020385742,
+   5.165645122528076,
+   5.165804862976074,
+   5.184077024459839,
+   5.1762855052948,
+   5.1810595989227295,
+   5.1658101081848145,
+   5.169415235519409,
+   5.180758953094482,
+   5.172330379486084,
+   5.168718338012695,
+   5.19429087638855,
+   5.177854061126709,
+   5.182117700576782,
+   5.174641847610474,
+   5.173323631286621,
+   5.165283441543579,
+   5.16219425201416,
+   5.1504881381988525,
+   5.180219888687134,
+   5.173670053482056,
+   5.1916823387146,
+   5.183443546295166,
+   5.1675331592559814,
+   5.163464784622192,
+   5.178417682647705,
+   5.204502820968628,
+   5.170807361602783,
+   5.182574033737183,
+   5.175065755844116,
+   5.181057929992676,
+   5.176285982131958,
+   5.192914009094238,
+   5.174364805221558,
+   5.1753339767456055,
+   5.187823057174683,
+   5.176027774810791,
+   5.187075853347778,
+   5.17326545715332,
+   5.176006555557251,
+   5.1780195236206055,
+   5.178110361099243,
+   5.1739513874053955,
+   5.191398620605469,
+   5.180537462234497,
+   5.171948671340942,
+   5.197241306304932,
+   5.174699306488037,
+   5.173292875289917,
+   5.188080072402954,
+   5.180982351303101,
+   5.146932125091553,
+   5.192897319793701,
+   5.173704147338867,
+   5.161766529083252,
+   5.180561065673828,
+   5.189836263656616,
+   5.167535305023193,
+   5.18334436416626,
+   5.1844847202301025,
+   5.1716978549957275,
+   5.197114706039429,
+   5.179126501083374,
+   5.160203218460083,
+   5.176750421524048,
+   5.1711320877075195,
+   5.175583362579346,
+   5.173420190811157,
+   5.180286645889282,
+   5.160861492156982,
+   5.178514719009399,
+   5.169963121414185,
+   5.17585563659668,
+   5.184387922286987,
+   5.177381753921509,
+   5.186993837356567,
+   5.186787366867065,
+   5.19249963760376,
+   2.59478497505188
+  ],
+  "timed_steps": "3..106",
+  "tokens_per_s": 1583.0311027667065
+ },
+ "model": {
+  "convention": "qwen2_moe",
+  "dense_params": 1541093376,
+  "expert_params": 28991029248,
+  "loader_refusal": null,
+  "model": "Qwen/Qwen3-30B-A3B",
+  "model_type": "qwen3_moe",
+  "moe_layers": 48,
+  "n_experts": 128,
+  "n_layers": 48,
+  "provenance": {
+   "config": "Qwen/Qwen3-30B-A3B",
+   "int4_attention_linears": "engines.int4_attn.attention_linears (the serving swap's rule) on the meta tree",
+   "kv": "serve_paged._kv_geometry + paged_runner.kv_layers over decoder_layers (the paged server's rules)",
+   "paged_state_refusal": "engines.paged_runner.paged_state_refusal (the runner's own rules) on the meta tree",
+   "structure": "module tree built on meta from the config (no weights read)",
+   "tied_embeddings": "config tie_word_embeddings (the loader's rule when no lm_head.weight ships)",
+   "top_k": "config: first of ROUTED_TOP_K_KEYS present",
+   "transformers": "5.27.1",
+   "vocab_size": "lm_head.out_features on the meta tree (the width the chunked loss's gate reads)"
+  },
+  "revision": null,
+  "summary": "Qwen/Qwen3-30B-A3B (qwen3_moe, qwen2_moe): 48/48 MoE layers, E=128 H=2048 I=768, top-8; 28.99B expert + 1.54B dense params",
+  "top_k": 8
+ },
+ "pace": {
+  "actual_seconds": 626.1279218196869,
+  "chosen_way_held": true,
+  "errors": [],
+  "forecasts": [
+   {
+    "after_update": 9,
+    "elapsed_seconds": 117.44071888923645,
+    "saves_seconds": 15.359030982479453,
+    "seconds_per_token": 0.0006297928630374372,
+    "total_seconds": 630.6686423029751,
+    "updates_seconds": 497.86889243125916,
+    "way": {
+     "loop": "stock",
+     "micro_batch": 4,
+     "parts": 2
+    }
+   }
+  ],
+  "out_of_memory": {
+   "any": false,
+   "probe": 0,
+   "training": 0,
+   "trial": 0
+  },
+  "probed_updates": 1,
+  "seconds_per_token": [
+   {
+    "loop": "stock",
+    "median": 0.0006297928630374372,
+    "micro_batch": 4,
+    "parts": 2
+   },
+   {
+    "loop": "stock",
+    "median": 0.000668032793328166,
+    "micro_batch": 2,
+    "parts": 4
+   }
+  ],
+  "ways": [
+   {
+    "device_peak_bytes": 22637965824,
+    "from_update": 1,
+    "loop": "stock",
+    "micro_batch": 4,
+    "parts": 2,
+    "to_update": 5,
+    "why": "chosen"
+   },
+   {
+    "device_peak_bytes": 21938703872,
+    "from_update": 6,
+    "loop": "stock",
+    "micro_batch": 2,
+    "parts": 4,
+    "to_update": 9,
+    "why": "trial"
+   },
+   {
+    "device_peak_bytes": 22643953152,
+    "from_update": 10,
+    "loop": "stock",
+    "micro_batch": 4,
+    "parts": 2,
+    "to_update": 106,
+    "why": "back: the trial took 1.06 times as long"
+   }
+  ]
+ },
+ "plan": {
+  "alternatives": [
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "link_bytes_per_step": 65229828096,
+     "link_gbps": 31.504,
+     "link_gbps_basis": "inferred",
+     "link_gbps_source": "theoretical PCIe gen4 x16 ceiling",
+     "s_per_step_lower_bound": 2.0705252696800405
+    },
+    "device_bytes": 10440128998,
+    "feasible": true,
+    "host_bytes": 24964497408,
+    "label_text": "experts on host, grouped_nf4 kernel",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 339738688,
+      "detail": "offload streams one layer's stack to the GPU at a time",
+      "name": "frozen expert stacks, one layer staged",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 21743271936,
+      "detail": "16.31 GB of nf4, blocksize 64, each pinned tensor rounded up to a power of two",
+      "name": "frozen expert stacks, host homes (pinned)",
+      "where": "host"
+     },
+     {
+      "basis": "derived",
+      "bytes": 32614914048,
+      "detail": "whole stacks for one forward and one checkpoint recompute per layer (engines/offload.py), an upper bound for exact rows with stable routes. Changed routes can require extra transfers.",
+      "name": "expert staging, host to device per micro-batch",
+      "where": "link"
+     },
+     {
+      "basis": "derived",
+      "bytes": 3082186752,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 2174746624,
+      "detail": "48 saved layer inputs (T x H bf16) + max(the chunked LM loss in 512-token chunks = 0.95 GB, 2 x one layer's recompute = 0.66 GB, the grouped_nf4 MoE backward = padded LoRA delta 0.54 GB (65536 rows x 4096 columns x 2 B; bucketed (T x top_k = 32768 >= 16384): at most 2 x T x top_k; compact bucket forward or rebuilt input and gradient, H = 2048, first_out = 1536, I = 768) + fused workspaces 0.50 GB (5 x T x top_k x first_out bf16) + one layer's recompute 0.33 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 5.42 GB held (no gradients) + max(the chunked loss: bf16 logits + 512-token fp32 chunks = 1.95 GB, one layer's working set = 0.33 GB) = 7.37 GB against the training step's 8.24 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 1650543014,
+      "detail": "default 20% of the allocator estimate; no receipt on file measured this GPU + driver",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": false,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "grouped_nf4",
+     "expert_residency": "host",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": true,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "offload staging transient on the fused kernel path (unmeasured)",
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)",
+     "grouped_nf4 LoRA-delta overrides read at run time and not by this estimate: NF4_QLORA_LORA_PATH, NF4_QLORA_PAD_BYTES_LIMIT, NF4_QLORA_PAD_WASTE_LIMIT, NF4_QLORA_PAD_BUCKETS(_MIN_ROWS), NF4_QLORA_PAD_BUCKETS_LADDER, NF4_QLORA_SINGLE_LADDER, NF4_QLORA_COMPACT_DELTA"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "link_bytes_per_step": 65229828096,
+     "link_gbps": 31.504,
+     "link_gbps_basis": "inferred",
+     "link_gbps_source": "theoretical PCIe gen4 x16 ceiling",
+     "s_per_step_lower_bound": 2.0705252696800405
+    },
+    "device_bytes": 10440128998,
+    "feasible": true,
+    "host_bytes": 19528679424,
+    "label_text": "experts on host, grouped_nf4 kernel, pageable",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 339738688,
+      "detail": "offload streams one layer's stack to the GPU at a time",
+      "name": "frozen expert stacks, one layer staged",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 16307453952,
+      "detail": "16.31 GB of nf4, blocksize 64",
+      "name": "frozen expert stacks, host homes",
+      "where": "host"
+     },
+     {
+      "basis": "derived",
+      "bytes": 32614914048,
+      "detail": "whole stacks for one forward and one checkpoint recompute per layer (engines/offload.py), an upper bound for exact rows with stable routes. Changed routes can require extra transfers.",
+      "name": "expert staging, host to device per micro-batch",
+      "where": "link"
+     },
+     {
+      "basis": "derived",
+      "bytes": 3082186752,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 2174746624,
+      "detail": "48 saved layer inputs (T x H bf16) + max(the chunked LM loss in 512-token chunks = 0.95 GB, 2 x one layer's recompute = 0.66 GB, the grouped_nf4 MoE backward = padded LoRA delta 0.54 GB (65536 rows x 4096 columns x 2 B; bucketed (T x top_k = 32768 >= 16384): at most 2 x T x top_k; compact bucket forward or rebuilt input and gradient, H = 2048, first_out = 1536, I = 768) + fused workspaces 0.50 GB (5 x T x top_k x first_out bf16) + one layer's recompute 0.33 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 5.42 GB held (no gradients) + max(the chunked loss: bf16 logits + 512-token fp32 chunks = 1.95 GB, one layer's working set = 0.33 GB) = 7.37 GB against the training step's 8.24 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 1650543014,
+      "detail": "default 20% of the allocator estimate; no receipt on file measured this GPU + driver",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     1,
+     0,
+     0,
+     1,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": false,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "grouped_nf4",
+     "expert_residency": "host",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": false,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "offload staging transient on the fused kernel path (unmeasured)",
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)",
+     "grouped_nf4 LoRA-delta overrides read at run time and not by this estimate: NF4_QLORA_LORA_PATH, NF4_QLORA_PAD_BYTES_LIMIT, NF4_QLORA_PAD_WASTE_LIMIT, NF4_QLORA_PAD_BUCKETS(_MIN_ROWS), NF4_QLORA_PAD_BUCKETS_LADDER, NF4_QLORA_SINGLE_LADDER, NF4_QLORA_COMPACT_DELTA"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "link_bytes_per_step": 65229828096,
+     "link_gbps": 31.504,
+     "link_gbps_basis": "inferred",
+     "link_gbps_source": "theoretical PCIe gen4 x16 ceiling",
+     "s_per_step_lower_bound": 2.0705252696800405
+    },
+    "device_bytes": 20397087927,
+    "feasible": true,
+    "host_bytes": 24964497408,
+    "label_text": "experts on host, reference kernel",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 339738688,
+      "detail": "offload streams one layer's stack to the GPU at a time",
+      "name": "frozen expert stacks, one layer staged",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 21743271936,
+      "detail": "16.31 GB of nf4, blocksize 64, each pinned tensor rounded up to a power of two",
+      "name": "frozen expert stacks, host homes (pinned)",
+      "where": "host"
+     },
+     {
+      "basis": "derived",
+      "bytes": 32614914048,
+      "detail": "whole stacks for one forward and one checkpoint recompute per layer (engines/offload.py), an upper bound for exact rows with stable routes. Changed routes can require extra transfers.",
+      "name": "expert staging, host to device per micro-batch",
+      "where": "link"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 954288046,
+      "detail": "0.79 x one layer's bf16 dequantized experts (measured ratio on OLMoE, reference loop; mechanism unexplained)",
+      "name": "offload staging transient",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 3082186752,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 8273264640,
+      "detail": "48 saved layer inputs (T x H bf16) + max(logits and loss, three fp32 logits-sized tensors = 7.47 GB, 2 x one layer's recompute = 0.66 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1244659712,
+      "detail": "the stock loss's bf16 logits, T x V x 2 = 1.24 GB, live through the backward while the caller holds the model output (zero if it keeps only the loss)",
+      "name": "logits held by the caller",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 6.38 GB held (no gradients) + max(the stock loss, bf16 logits + their fp32 upcast + its log-softmax = 6.31 GB, one layer's working set = 0.33 GB) = 12.68 GB against the training step's 16.54 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3310036169,
+      "detail": "default 20% of the allocator estimate; no receipt on file measured this GPU + driver",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     1,
+     1,
+     0,
+     0,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": false,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "reference",
+     "expert_residency": "host",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": true,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "link_bytes_per_step": 65229828096,
+     "link_gbps": 31.504,
+     "link_gbps_basis": "inferred",
+     "link_gbps_source": "theoretical PCIe gen4 x16 ceiling",
+     "s_per_step_lower_bound": 2.0705252696800405
+    },
+    "device_bytes": 20397087927,
+    "feasible": true,
+    "host_bytes": 19528679424,
+    "label_text": "experts on host, reference kernel, pageable",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 339738688,
+      "detail": "offload streams one layer's stack to the GPU at a time",
+      "name": "frozen expert stacks, one layer staged",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 16307453952,
+      "detail": "16.31 GB of nf4, blocksize 64",
+      "name": "frozen expert stacks, host homes",
+      "where": "host"
+     },
+     {
+      "basis": "derived",
+      "bytes": 32614914048,
+      "detail": "whole stacks for one forward and one checkpoint recompute per layer (engines/offload.py), an upper bound for exact rows with stable routes. Changed routes can require extra transfers.",
+      "name": "expert staging, host to device per micro-batch",
+      "where": "link"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 954288046,
+      "detail": "0.79 x one layer's bf16 dequantized experts (measured ratio on OLMoE, reference loop; mechanism unexplained)",
+      "name": "offload staging transient",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 3082186752,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 8273264640,
+      "detail": "48 saved layer inputs (T x H bf16) + max(logits and loss, three fp32 logits-sized tensors = 7.47 GB, 2 x one layer's recompute = 0.66 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1244659712,
+      "detail": "the stock loss's bf16 logits, T x V x 2 = 1.24 GB, live through the backward while the caller holds the model output (zero if it keeps only the loss)",
+      "name": "logits held by the caller",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 6.38 GB held (no gradients) + max(the stock loss, bf16 logits + their fp32 upcast + its log-softmax = 6.31 GB, one layer's working set = 0.33 GB) = 12.68 GB against the training step's 16.54 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3310036169,
+      "detail": "default 20% of the allocator estimate; no receipt on file measured this GPU + driver",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     1,
+     1,
+     0,
+     1,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": false,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "reference",
+     "expert_residency": "host",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": false,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "device_headroom_bytes": 0
+    },
+    "device_bytes": 23426719104,
+    "feasible": true,
+    "host_bytes": 3221225472,
+    "label_text": "experts on device, grouped_nf4 kernel, NF4 attention",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 14955679104,
+      "detail": "48 stacks in nf4, blocksize 64 (packed + absmax, absmax double-quantized: the enable_fast_train default, E4B_ABSMAX_DQ=0 keeps fp32)",
+      "name": "frozen expert stacks",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 467361792,
+      "detail": "192 projections, bitsandbytes nested statistics",
+      "name": "attention projections (NF4)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 23592960,
+      "detail": "503316480 q/k/v values, 3 B per 64 over the nested statistics (E4B_TRAIN_FUSE_QKV, on by default)",
+      "name": "fused q/k/v training projection (fp32 absmax)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1270247424,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 2174746624,
+      "detail": "48 saved layer inputs (T x H bf16) + max(the chunked LM loss in 512-token chunks = 0.95 GB, 2 x one layer's recompute = 0.66 GB, the grouped_nf4 MoE backward = padded LoRA delta 0.54 GB (65536 rows x 4096 columns x 2 B; bucketed (T x top_k = 32768 >= 16384): at most 2 x T x top_k; compact bucket forward or rebuilt input and gradient, H = 2048, first_out = 1536, I = 768) + fused workspaces 0.50 GB (5 x T x top_k x first_out bf16) + one layer's recompute 0.33 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 18.72 GB held (no gradients) + max(the chunked loss: bf16 logits + 512-token fp32 chunks = 1.95 GB, one layer's working set = 0.33 GB) = 20.67 GB against the training step's 21.54 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "policy",
+      "bytes": 1342177280,
+      "detail": "a close fit: 1.25 GiB for this and for everything else that is not priced, in place of 20% of the estimate and the headroom",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     0,
+     0,
+     1,
+     0,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": true,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "grouped_nf4",
+     "expert_residency": "device",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": true,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)",
+     "grouped_nf4 LoRA-delta overrides read at run time and not by this estimate: NF4_QLORA_LORA_PATH, NF4_QLORA_PAD_BYTES_LIMIT, NF4_QLORA_PAD_WASTE_LIMIT, NF4_QLORA_PAD_BUCKETS(_MIN_ROWS), NF4_QLORA_PAD_BUCKETS_LADDER, NF4_QLORA_SINGLE_LADDER, NF4_QLORA_COMPACT_DELTA"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "link_bytes_per_step": 65229828096,
+     "link_gbps": 31.504,
+     "link_gbps_basis": "inferred",
+     "link_gbps_source": "theoretical PCIe gen4 x16 ceiling",
+     "s_per_step_lower_bound": 2.0705252696800405
+    },
+    "device_bytes": 8854947507,
+    "feasible": true,
+    "host_bytes": 24964497408,
+    "label_text": "experts on host, grouped_nf4 kernel, NF4 attention",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 339738688,
+      "detail": "offload streams one layer's stack to the GPU at a time",
+      "name": "frozen expert stacks, one layer staged",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 21743271936,
+      "detail": "16.31 GB of nf4, blocksize 64, each pinned tensor rounded up to a power of two",
+      "name": "frozen expert stacks, host homes (pinned)",
+      "where": "host"
+     },
+     {
+      "basis": "derived",
+      "bytes": 32614914048,
+      "detail": "whole stacks for one forward and one checkpoint recompute per layer (engines/offload.py), an upper bound for exact rows with stable routes. Changed routes can require extra transfers.",
+      "name": "expert staging, host to device per micro-batch",
+      "where": "link"
+     },
+     {
+      "basis": "derived",
+      "bytes": 467361792,
+      "detail": "192 projections, bitsandbytes nested statistics",
+      "name": "attention projections (NF4)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 23592960,
+      "detail": "503316480 q/k/v values, 3 B per 64 over the nested statistics (E4B_TRAIN_FUSE_QKV, on by default)",
+      "name": "fused q/k/v training projection (fp32 absmax)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1270247424,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 2174746624,
+      "detail": "48 saved layer inputs (T x H bf16) + max(the chunked LM loss in 512-token chunks = 0.95 GB, 2 x one layer's recompute = 0.66 GB, the grouped_nf4 MoE backward = padded LoRA delta 0.54 GB (65536 rows x 4096 columns x 2 B; bucketed (T x top_k = 32768 >= 16384): at most 2 x T x top_k; compact bucket forward or rebuilt input and gradient, H = 2048, first_out = 1536, I = 768) + fused workspaces 0.50 GB (5 x T x top_k x first_out bf16) + one layer's recompute 0.33 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 4.10 GB held (no gradients) + max(the chunked loss: bf16 logits + 512-token fp32 chunks = 1.95 GB, one layer's working set = 0.33 GB) = 6.05 GB against the training step's 6.92 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 1386346099,
+      "detail": "default 20% of the allocator estimate; no receipt on file measured this GPU + driver",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     1,
+     0,
+     1,
+     0,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": true,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "grouped_nf4",
+     "expert_residency": "host",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": true,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "offload staging transient on the fused kernel path (unmeasured)",
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)",
+     "grouped_nf4 LoRA-delta overrides read at run time and not by this estimate: NF4_QLORA_LORA_PATH, NF4_QLORA_PAD_BYTES_LIMIT, NF4_QLORA_PAD_WASTE_LIMIT, NF4_QLORA_PAD_BUCKETS(_MIN_ROWS), NF4_QLORA_PAD_BUCKETS_LADDER, NF4_QLORA_SINGLE_LADDER, NF4_QLORA_COMPACT_DELTA"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "link_bytes_per_step": 65229828096,
+     "link_gbps": 31.504,
+     "link_gbps_basis": "inferred",
+     "link_gbps_source": "theoretical PCIe gen4 x16 ceiling",
+     "s_per_step_lower_bound": 2.0705252696800405
+    },
+    "device_bytes": 8854947507,
+    "feasible": true,
+    "host_bytes": 19528679424,
+    "label_text": "experts on host, grouped_nf4 kernel, NF4 attention, pageable",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 339738688,
+      "detail": "offload streams one layer's stack to the GPU at a time",
+      "name": "frozen expert stacks, one layer staged",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 16307453952,
+      "detail": "16.31 GB of nf4, blocksize 64",
+      "name": "frozen expert stacks, host homes",
+      "where": "host"
+     },
+     {
+      "basis": "derived",
+      "bytes": 32614914048,
+      "detail": "whole stacks for one forward and one checkpoint recompute per layer (engines/offload.py), an upper bound for exact rows with stable routes. Changed routes can require extra transfers.",
+      "name": "expert staging, host to device per micro-batch",
+      "where": "link"
+     },
+     {
+      "basis": "derived",
+      "bytes": 467361792,
+      "detail": "192 projections, bitsandbytes nested statistics",
+      "name": "attention projections (NF4)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 23592960,
+      "detail": "503316480 q/k/v values, 3 B per 64 over the nested statistics (E4B_TRAIN_FUSE_QKV, on by default)",
+      "name": "fused q/k/v training projection (fp32 absmax)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1270247424,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 2174746624,
+      "detail": "48 saved layer inputs (T x H bf16) + max(the chunked LM loss in 512-token chunks = 0.95 GB, 2 x one layer's recompute = 0.66 GB, the grouped_nf4 MoE backward = padded LoRA delta 0.54 GB (65536 rows x 4096 columns x 2 B; bucketed (T x top_k = 32768 >= 16384): at most 2 x T x top_k; compact bucket forward or rebuilt input and gradient, H = 2048, first_out = 1536, I = 768) + fused workspaces 0.50 GB (5 x T x top_k x first_out bf16) + one layer's recompute 0.33 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 4.10 GB held (no gradients) + max(the chunked loss: bf16 logits + 512-token fp32 chunks = 1.95 GB, one layer's working set = 0.33 GB) = 6.05 GB against the training step's 6.92 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 1386346099,
+      "detail": "default 20% of the allocator estimate; no receipt on file measured this GPU + driver",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     1,
+     0,
+     1,
+     1,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": true,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "grouped_nf4",
+     "expert_residency": "host",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": false,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "offload staging transient on the fused kernel path (unmeasured)",
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)",
+     "grouped_nf4 LoRA-delta overrides read at run time and not by this estimate: NF4_QLORA_LORA_PATH, NF4_QLORA_PAD_BYTES_LIMIT, NF4_QLORA_PAD_WASTE_LIMIT, NF4_QLORA_PAD_BUCKETS(_MIN_ROWS), NF4_QLORA_PAD_BUCKETS_LADDER, NF4_QLORA_SINGLE_LADDER, NF4_QLORA_COMPACT_DELTA"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "link_bytes_per_step": 65229828096,
+     "link_gbps": 31.504,
+     "link_gbps_basis": "inferred",
+     "link_gbps_source": "theoretical PCIe gen4 x16 ceiling",
+     "s_per_step_lower_bound": 2.0705252696800405
+    },
+    "device_bytes": 18783594884,
+    "feasible": true,
+    "host_bytes": 24964497408,
+    "label_text": "experts on host, reference kernel, NF4 attention",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 339738688,
+      "detail": "offload streams one layer's stack to the GPU at a time",
+      "name": "frozen expert stacks, one layer staged",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 21743271936,
+      "detail": "16.31 GB of nf4, blocksize 64, each pinned tensor rounded up to a power of two",
+      "name": "frozen expert stacks, host homes (pinned)",
+      "where": "host"
+     },
+     {
+      "basis": "derived",
+      "bytes": 32614914048,
+      "detail": "whole stacks for one forward and one checkpoint recompute per layer (engines/offload.py), an upper bound for exact rows with stable routes. Changed routes can require extra transfers.",
+      "name": "expert staging, host to device per micro-batch",
+      "where": "link"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 954288046,
+      "detail": "0.79 x one layer's bf16 dequantized experts (measured ratio on OLMoE, reference loop; mechanism unexplained)",
+      "name": "offload staging transient",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 467361792,
+      "detail": "192 projections, bitsandbytes nested statistics",
+      "name": "attention projections (NF4)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1270247424,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 8273264640,
+      "detail": "48 saved layer inputs (T x H bf16) + max(logits and loss, three fp32 logits-sized tensors = 7.47 GB, 2 x one layer's recompute = 0.66 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1244659712,
+      "detail": "the stock loss's bf16 logits, T x V x 2 = 1.24 GB, live through the backward while the caller holds the model output (zero if it keeps only the loss)",
+      "name": "logits held by the caller",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 5.03 GB held (no gradients) + max(the stock loss, bf16 logits + their fp32 upcast + its log-softmax = 6.31 GB, one layer's working set = 0.33 GB) = 11.34 GB against the training step's 15.19 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3041120662,
+      "detail": "default 20% of the allocator estimate; no receipt on file measured this GPU + driver",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     1,
+     1,
+     1,
+     0,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": true,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "reference",
+     "expert_residency": "host",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": true,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "link_bytes_per_step": 65229828096,
+     "link_gbps": 31.504,
+     "link_gbps_basis": "inferred",
+     "link_gbps_source": "theoretical PCIe gen4 x16 ceiling",
+     "s_per_step_lower_bound": 2.0705252696800405
+    },
+    "device_bytes": 18783594884,
+    "feasible": true,
+    "host_bytes": 19528679424,
+    "label_text": "experts on host, reference kernel, NF4 attention, pageable",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 339738688,
+      "detail": "offload streams one layer's stack to the GPU at a time",
+      "name": "frozen expert stacks, one layer staged",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 16307453952,
+      "detail": "16.31 GB of nf4, blocksize 64",
+      "name": "frozen expert stacks, host homes",
+      "where": "host"
+     },
+     {
+      "basis": "derived",
+      "bytes": 32614914048,
+      "detail": "whole stacks for one forward and one checkpoint recompute per layer (engines/offload.py), an upper bound for exact rows with stable routes. Changed routes can require extra transfers.",
+      "name": "expert staging, host to device per micro-batch",
+      "where": "link"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 954288046,
+      "detail": "0.79 x one layer's bf16 dequantized experts (measured ratio on OLMoE, reference loop; mechanism unexplained)",
+      "name": "offload staging transient",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 467361792,
+      "detail": "192 projections, bitsandbytes nested statistics",
+      "name": "attention projections (NF4)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1270247424,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 8273264640,
+      "detail": "48 saved layer inputs (T x H bf16) + max(logits and loss, three fp32 logits-sized tensors = 7.47 GB, 2 x one layer's recompute = 0.66 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1244659712,
+      "detail": "the stock loss's bf16 logits, T x V x 2 = 1.24 GB, live through the backward while the caller holds the model output (zero if it keeps only the loss)",
+      "name": "logits held by the caller",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 5.03 GB held (no gradients) + max(the stock loss, bf16 logits + their fp32 upcast + its log-softmax = 6.31 GB, one layer's working set = 0.33 GB) = 11.34 GB against the training step's 15.19 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3041120662,
+      "detail": "default 20% of the allocator estimate; no receipt on file measured this GPU + driver",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     1,
+     1,
+     1,
+     1,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": true,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "reference",
+     "expert_residency": "host",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": false,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "device_headroom_bytes": 0
+    },
+    "device_bytes": 32098081792,
+    "feasible": false,
+    "host_bytes": 3221225472,
+    "label_text": "experts on device, reference kernel, NF4 attention",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 16307457024,
+      "detail": "48 stacks in nf4, blocksize 64 (packed + absmax, absmax fp32)",
+      "name": "frozen expert stacks",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 467361792,
+      "detail": "192 projections, bitsandbytes nested statistics",
+      "name": "attention projections (NF4)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1270247424,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 8273264640,
+      "detail": "48 saved layer inputs (T x H bf16) + max(logits and loss, three fp32 logits-sized tensors = 7.47 GB, 2 x one layer's recompute = 0.66 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1244659712,
+      "detail": "the stock loss's bf16 logits, T x V x 2 = 1.24 GB, live through the backward while the caller holds the model output (zero if it keeps only the loss)",
+      "name": "logits held by the caller",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 20.05 GB held (no gradients) + max(the stock loss, bf16 logits + their fp32 upcast + its log-softmax = 6.31 GB, one layer's working set = 0.33 GB) = 26.35 GB against the training step's 30.21 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "policy",
+      "bytes": 1342177280,
+      "detail": "a close fit: 1.25 GiB for this and for everything else that is not priced, in place of 20% of the estimate and the headroom",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     0,
+     1,
+     1,
+     0,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [
+     "device 29.89 + headroom 0.00 GiB > budget 23.27 GiB"
+    ],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": true,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "reference",
+     "expert_residency": "device",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": true,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)"
+    ]
+   },
+   {
+    "backend": "experts4bit",
+    "bounds": {
+     "device_headroom_bytes": 0
+    },
+    "device_bytes": 33442659328,
+    "feasible": false,
+    "host_bytes": 3221225472,
+    "label_text": "experts on device, reference kernel",
+    "lines": [
+     {
+      "basis": "derived",
+      "bytes": 16307457024,
+      "detail": "48 stacks in nf4, blocksize 64 (packed + absmax, absmax fp32)",
+      "name": "frozen expert stacks",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 3082186752,
+      "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+      "name": "dense weights (bf16)",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 629145600,
+      "detail": "ExpertsLoRA r=8, bf16",
+      "name": "expert LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 13369344,
+      "detail": "192 projections, r=8, bf16",
+      "name": "attention LoRA adapters",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 642514944,
+      "detail": "one gradient per trainable parameter, in its dtype",
+      "name": "adapter gradients",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1285029888,
+      "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+      "name": "optimizer state (adamw)",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 4194304,
+      "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+      "name": "small allocations",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 69206016,
+      "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+      "name": "cuBLAS workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 8273264640,
+      "detail": "48 saved layer inputs (T x H bf16) + max(logits and loss, three fp32 logits-sized tensors = 7.47 GB, 2 x one layer's recompute = 0.66 GB) at T=4096",
+      "name": "activations",
+      "where": "device"
+     },
+     {
+      "basis": "derived",
+      "bytes": 1244659712,
+      "detail": "the stock loss's bf16 logits, T x V x 2 = 1.24 GB, live through the backward while the caller holds the model output (zero if it keeps only the loss)",
+      "name": "logits held by the caller",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 0,
+      "detail": "a no-grad forward of one 4096-token micro-batch with labels: 21.39 GB held (no gradients) + max(the stock loss, bf16 logits + their fp32 upcast + its log-softmax = 6.31 GB, one layer's working set = 0.33 GB) = 27.70 GB against the training step's 31.55 GB",
+      "name": "held-out evaluation, above the training step",
+      "where": "device"
+     },
+     {
+      "basis": "heuristic",
+      "bytes": 12582912,
+      "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+      "name": "packed-example attention masks",
+      "where": "device"
+     },
+     {
+      "basis": "policy",
+      "bytes": 1342177280,
+      "detail": "a close fit: 1.25 GiB for this and for everything else that is not priced, in place of 20% of the estimate and the headroom",
+      "name": "allocator reserve (cached, unallocated blocks)",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 536870912,
+      "detail": "default; no receipt on file measured this GPU + driver",
+      "name": "CUDA context + library workspaces",
+      "where": "device"
+     },
+     {
+      "basis": "inferred",
+      "bytes": 3221225472,
+      "detail": "default; no receipt on file measured this host",
+      "name": "process baseline (torch, CUDA, libraries, model objects)",
+      "where": "host"
+     }
+    ],
+    "rank": [
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "rank_note": "objective speed: ordered by measured evidence (see Why)",
+    "rejected": [
+     "device 31.15 + headroom 0.00 GiB > budget 23.27 GiB"
+    ],
+    "setup": {
+     "adapter_dtype": "bf16",
+     "alpha": 16,
+     "attention_adapter_dtype": null,
+     "attn_4bit": false,
+     "blocksize": 64,
+     "dgrad": true,
+     "expert_kernel": "reference",
+     "expert_residency": "device",
+     "keep_layers_under_gb": null,
+     "keep_moe_layers": 0,
+     "output_kept": true,
+     "pin": true,
+     "quant_type": "nf4",
+     "r": 8,
+     "train_attention": true,
+     "train_experts": true
+    },
+    "unmodelled": [
+     "load-time transients (the streaming loader's per-tensor quantize; host page cache)"
+    ]
+   }
+  ],
+  "band": {
+   "split": "SPLIT-v3.json",
+   "status": "unmeasured"
+  },
+  "budget": {
+   "device": 24988614656,
+   "device_source": "reported: free now",
+   "headroom": 0,
+   "host": 47346905088,
+   "host_headroom": 2367345254,
+   "host_source": "reported: available now"
+  },
+  "constraints": {
+   "device": 0,
+   "expert_residency": null,
+   "fixed": {},
+   "headroom": null,
+   "objective": "speed",
+   "ram_budget": null,
+   "target_s_per_step": null,
+   "vram_budget": null
+  },
+  "data_profile": {
+   "cuts": [
+    {
+     "examples": 700,
+     "loss_tokens": 41435,
+     "seq_len": 512,
+     "tokens": 101007
+    }
+   ],
+   "encoded_sha256": "75cce09eb1a019578d14521b1d532e7824cd27f0fbb969c4f5fe3e4ddfc931bb",
+   "encoding": "per example in source order: its length, then its ids with EOS, as little-endian int64; then its loss mask, one byte per token",
+   "format": "chat",
+   "histogram": [
+    [
+     64,
+     128,
+     8
+    ],
+    [
+     128,
+     192,
+     86
+    ],
+    [
+     192,
+     256,
+     149
+    ],
+    [
+     256,
+     320,
+     162
+    ],
+    [
+     320,
+     384,
+     186
+    ],
+    [
+     384,
+     448,
+     254
+    ],
+    [
+     448,
+     512,
+     205
+    ],
+    [
+     512,
+     576,
+     209
+    ],
+    [
+     576,
+     640,
+     134
+    ],
+    [
+     640,
+     704,
+     126
+    ],
+    [
+     704,
+     768,
+     116
+    ],
+    [
+     768,
+     832,
+     78
+    ],
+    [
+     832,
+     896,
+     27
+    ],
+    [
+     896,
+     960,
+     7
+    ],
+    [
+     960,
+     1024,
+     3
+    ]
+   ],
+   "lengths": {
+    "max": 1019,
+    "mean": 472.0,
+    "min": 120,
+    "p50": 457,
+    "p90": 729,
+    "p99": 878
+   },
+   "longest": [
+    [
+     485,
+     1019
+    ],
+    [
+     890,
+     993
+    ],
+    [
+     1586,
+     970
+    ],
+    [
+     72,
+     931
+    ],
+    [
+     1248,
+     925
+    ]
+   ],
+   "loss": "assistant tokens only: each assistant turn's text and its end-of-turn marker (chat), or the response and EOS (alpaca)",
+   "loss_mode": "assistant",
+   "loss_tokens": 93560,
+   "options": {
+    "config": null,
+    "format": "auto",
+    "input_field": "input",
+    "instruction_field": "instruction",
+    "loss": "auto",
+    "messages_field": "messages",
+    "output_field": "output",
+    "packing": "auto",
+    "repeat": false,
+    "revision": null,
+    "shuffle": true,
+    "skip_empty_output": false,
+    "source": "local: train.jsonl",
+    "split": "train",
+    "text_field": "text"
+   },
+   "packed": {
+    "efficiency": 0.9557,
+    "rows": 844,
+    "seq_len": 1024,
+    "truncated_examples": 0,
+    "truncated_loss_tokens": 0,
+    "truncated_tokens": 0,
+    "window": 64
+   },
+   "packing": "whole examples per row (truncated to the row), positions reset per example, padding masked; each example attends only to itself (transformers' packed-sequence masks)",
+   "packing_mode": "isolated",
+   "rows": 1750,
+   "schema": "data-profile/1",
+   "source": {
+    "kind": "local",
+    "path": "local: train.jsonl",
+    "sha256": "a09bc5724cc3f9f817a95e528852c4ca591405c30390ebce10dd0adec629f80a"
+   },
+   "split": "train",
+   "tokenizer": {
+    "chat_template_sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+    "class": "Qwen2Tokenizer",
+    "eos_token_id": 151645,
+    "name": "Qwen/Qwen3-30B-A3B",
+    "vocab_size": 151669
+   },
+   "tokens": 826001
+  },
+  "hardware": {
+   "cpu": "Intel(R) Core(TM) Ultra 7 265KF",
+   "cpus": 19.2,
+   "gpu": {
+    "compute_capability": [
+     8,
+     9
+    ],
+    "driver": "595.99.02",
+    "index": 0,
+    "memory_free": 24988614656,
+    "memory_free_source": "reported",
+    "memory_total": 25757220864,
+    "name": "NVIDIA GeForce RTX 4090",
+    "pcie": [
+     1,
+     16,
+     4,
+     16
+    ],
+    "uuid_hash": "hmac-sha256:d47aa7986fd4f4da9481d78f98576be7"
+   },
+   "gpus": 1,
+   "platform": "Linux x86_64",
+   "ram_available": 47346905088,
+   "ram_available_source": "reported",
+   "ram_limit": 48318382080,
+   "torch": {
+    "available": true,
+    "cuda": "13.0",
+    "device_count": 1,
+    "note": "",
+    "version": "2.14.1+cu130",
+    "visible_devices": null
+   }
+  },
+  "model": {
+   "convention": "qwen2_moe",
+   "dense_params": 1541093376,
+   "expert_params": 28991029248,
+   "loader_refusal": null,
+   "model": "Qwen/Qwen3-30B-A3B",
+   "model_type": "qwen3_moe",
+   "moe_layers": 48,
+   "n_experts": 128,
+   "n_layers": 48,
+   "provenance": {
+    "config": "Qwen/Qwen3-30B-A3B",
+    "int4_attention_linears": "engines.int4_attn.attention_linears (the serving swap's rule) on the meta tree",
+    "kv": "serve_paged._kv_geometry + paged_runner.kv_layers over decoder_layers (the paged server's rules)",
+    "paged_state_refusal": "engines.paged_runner.paged_state_refusal (the runner's own rules) on the meta tree",
+    "structure": "module tree built on meta from the config (no weights read)",
+    "tied_embeddings": "config tie_word_embeddings (the loader's rule when no lm_head.weight ships)",
+    "top_k": "config: first of ROUTED_TOP_K_KEYS present",
+    "transformers": "5.27.1",
+    "vocab_size": "lm_head.out_features on the meta tree (the width the chunked loss's gate reads)"
+   },
+   "revision": null,
+   "summary": "Qwen/Qwen3-30B-A3B (qwen3_moe, qwen2_moe): 48/48 MoE layers, E=128 H=2048 I=768, top-8; 28.99B expert + 1.54B dense params",
+   "top_k": 8
+  },
+  "performance": {
+   "estimate": null,
+   "statement": "not predicted: no performance model is calibrated for this backend yet; the ordering below rests on measured relative speeds, not on a time estimate"
+  },
+  "provenance": {
+   "backend_versions": {
+    "bitsandbytes": "0.51.0",
+    "experts4bit-qlora": "0.61.0",
+    "grouped-nf4-gemm": "0.54.0",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.1"
+   },
+   "choice": {
+    "next": {
+     "device_gib": 22.27,
+     "fits": true,
+     "host_gib": 3.0,
+     "loop": "stock",
+     "micro_batch": 2,
+     "parts": 4,
+     "setup": "experts on device, grouped_nf4 kernel"
+    },
+    "reasons": 6,
+    "same_model": [
+     {
+      "device_bytes": 26935033216,
+      "fits": false,
+      "grad_accum": 1,
+      "loop": "stock",
+      "micro_batch": 8
+     },
+     {
+      "device_bytes": 24747703680,
+      "fits": true,
+      "grad_accum": 2,
+      "loop": "stock",
+      "micro_batch": 4
+     },
+     {
+      "device_bytes": 23911202176,
+      "fits": true,
+      "grad_accum": 4,
+      "loop": "stock",
+      "micro_batch": 2
+     },
+     {
+      "device_bytes": 24943000960,
+      "fits": true,
+      "grad_accum": 8,
+      "loop": "stock",
+      "micro_batch": 1
+     }
+    ],
+    "tried": [
+     {
+      "device_gib": 12.17,
+      "fits": true,
+      "host_gib": 23.25,
+      "loop": "stock",
+      "micro_batch": 8,
+      "parts": 1,
+      "setup": "experts on host, grouped_nf4 kernel"
+     },
+     {
+      "device_gib": 23.05,
+      "fits": true,
+      "host_gib": 3.0,
+      "loop": "stock",
+      "micro_batch": 4,
+      "parts": 2,
+      "setup": "experts on device, grouped_nf4 kernel"
+     },
+     {
+      "device_gib": 11.0,
+      "fits": true,
+      "host_gib": 23.25,
+      "loop": "layer_major",
+      "micro_batch": 4,
+      "parts": 2,
+      "setup": "experts on host, grouped_nf4 kernel"
+     },
+     {
+      "device_gib": 22.27,
+      "fits": true,
+      "host_gib": 3.0,
+      "loop": "stock",
+      "micro_batch": 2,
+      "parts": 4,
+      "setup": "experts on device, grouped_nf4 kernel"
+     },
+     {
+      "device_gib": 10.52,
+      "fits": true,
+      "host_gib": 23.25,
+      "loop": "layer_major",
+      "micro_batch": 2,
+      "parts": 4,
+      "setup": "experts on host, grouped_nf4 kernel"
+     },
+     {
+      "device_gib": 23.23,
+      "fits": true,
+      "host_gib": 3.0,
+      "loop": "stock",
+      "micro_batch": 1,
+      "parts": 8,
+      "setup": "experts on device, grouped_nf4 kernel"
+     },
+     {
+      "device_gib": 15.43,
+      "fits": true,
+      "host_gib": 23.25,
+      "loop": "layer_major",
+      "micro_batch": 1,
+      "parts": 8,
+      "setup": "experts on host, grouped_nf4 kernel"
+     }
+    ]
+   },
+   "estimate_env": {
+    "E4B_ABSMAX_DQ": true,
+    "E4B_CHUNKED_EVAL_LOSS": true,
+    "E4B_CHUNKED_LM_LOSS": {
+     "auto_gate_bytes": 1073741824,
+     "chunk": 512
+    },
+    "E4B_TRAIN_FUSE_QKV": true
+   },
+   "load_bound": {
+    "available_at_plan_bytes": 47346905088,
+    "available_at_plan_source": "cgroup v2: limit - usage + reclaimable page cache (18.6 GiB of it is page cache)",
+    "basis": "inferred bound: host estimate + checkpoint weight files on disk; not measured, graded per receipt",
+    "bound_bytes": 64287801120,
+    "checkpoint_bytes": 61066575648,
+    "checkpoint_files": 16,
+    "checkpoint_source": "local Hub cache, Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+    "exceeds_available": true,
+    "host_estimate_bytes": 3221225472
+   },
+   "recipe_sha256": "5160e325f9b87b889a18f2c422ad7190b97331d596dc64d55ff122d0aed8201b",
+   "way_back": {
+    "setup": "experts on host, grouped_nf4 kernel",
+    "way": "all rows at once"
+   }
+  },
+  "reasons": [
+   "recipe, from the data alone: rows of 1,024 tokens: the longest example has 1,019, so none is cut",
+   "recipe, from the data alone: 8 row(s) an update: 8,192 tokens",
+   "recipe, from the data alone: one pass over the data",
+   "an update's 8 row(s): 4 row(s) at a time, 2 parts; 7 of 7 ways to run it fit",
+   "next in line: 2 row(s) at a time, 4 parts",
+   "the experts on the card are a close fit, about 23.0 of 23.3 GiB. If memory runs out, the run starts over by itself with the experts in host memory, all rows at once",
+   "steps 106: 1 epoch(s) of 844 packed rows at 8 rows per optimizer step (micro-batch x grad-accum); the last one has the 4 row(s) left over",
+   "data: this plan reads 844 packed rows of the 844 the dataset fills (1.00 passes)",
+   "isolated packing: 844 rows of 1,024 tokens, 96% filled; each example attends only to itself, and its first token is never a target",
+   "loss on 93,560 of 826,001 tokens (11%): assistant tokens only: each assistant turn's text and its end-of-turn marker (chat), or the response and EOS (alpaca); gradients are averaged over trained tokens across the whole optimizer step",
+   "experts resident on the device: 23.05 GiB estimated + 0.00 GiB headroom fits the 23.27 GiB budget",
+   "expert kernel grouped_nf4: grouped-nf4-gemm 0.54.0 (training route 'fused': auto: compute capability 8.9 is not 9.0 (a call with 1 to 16 present groups takes the dense route))",
+   "ordering, expert_kernel: grouped_nf4 before reference: e4b.train.h2h.unsloth.olmoe.5090.2026-09-19 (1.39 vs 14.88 s/step), gnf4.kernel.e2e-training-real-prose (4.50x on a 4090)",
+   "ordering, expert_residency: device before host: host residency adds a per-layer host-to-device copy in every forward and every recompute (structural; the register has no same-card resident/offload ratio)",
+   "ordering, attn_4bit: bf16 attention before NF4: NF4 attention measured 1.013x step cost for -1.34 GB (experts4bit_qlora.lora.quantize_attention_projections_4bit, audit VRAMCENSUS)",
+   "ordering, pin: pinned host homes before pageable: a pageable copy is staged through a bounce buffer (CUDA), so it is slower per byte; pinned requests round up to a power of two (grouped-nf4-gemm#71), pageable ones do not",
+   "activation policy: every decoder layer checkpointed (recomputed in backward); no MoE activations kept (keep_moe_layers is a dial the planner does not choose yet)",
+   "estimate evidence: no overhead term measured on this machine yet; CUDA context, allocator reserve, host baseline defaults (each line above names its receipt or default)"
+  ],
+  "refusal": null,
+  "schema": "execution-plan/1",
+  "selected": {
+   "backend": "experts4bit",
+   "bounds": {
+    "device_headroom_bytes": 0
+   },
+   "device_bytes": 24747703680,
+   "feasible": true,
+   "host_bytes": 3221225472,
+   "label_text": "experts on device, grouped_nf4 kernel",
+   "lines": [
+    {
+     "basis": "derived",
+     "bytes": 14955679104,
+     "detail": "48 stacks in nf4, blocksize 64 (packed + absmax, absmax double-quantized: the enable_fast_train default, E4B_ABSMAX_DQ=0 keeps fp32)",
+     "name": "frozen expert stacks",
+     "where": "device"
+    },
+    {
+     "basis": "derived",
+     "bytes": 3082186752,
+     "detail": "embeddings, attention, norms, routers, dense/shared MLPs; tied head counted once",
+     "name": "dense weights (bf16)",
+     "where": "device"
+    },
+    {
+     "basis": "derived",
+     "bytes": 629145600,
+     "detail": "ExpertsLoRA r=8, bf16",
+     "name": "expert LoRA adapters",
+     "where": "device"
+    },
+    {
+     "basis": "derived",
+     "bytes": 13369344,
+     "detail": "192 projections, r=8, bf16",
+     "name": "attention LoRA adapters",
+     "where": "device"
+    },
+    {
+     "basis": "derived",
+     "bytes": 642514944,
+     "detail": "one gradient per trainable parameter, in its dtype",
+     "name": "adapter gradients",
+     "where": "device"
+    },
+    {
+     "basis": "derived",
+     "bytes": 1285029888,
+     "detail": "exp_avg + exp_avg_sq per trainable parameter, in its dtype (torch.optim.AdamW)",
+     "name": "optimizer state (adamw)",
+     "where": "device"
+    },
+    {
+     "basis": "heuristic",
+     "bytes": 4194304,
+     "detail": "kernel scratch, lookup tables, index and staging buffers under 1 MiB each (measured 0.4-2.0 MB at TC1's census peaks)",
+     "name": "small allocations",
+     "where": "device"
+    },
+    {
+     "basis": "heuristic",
+     "bytes": 69206016,
+     "detail": "a bound: 2 cuBLAS handles (the training loop's thread and autograd's) x (32 MiB, torch's largest default workspace, + 1 MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B",
+     "name": "cuBLAS workspaces",
+     "where": "device"
+    },
+    {
+     "basis": "heuristic",
+     "bytes": 2174746624,
+     "detail": "48 saved layer inputs (T x H bf16) + max(the chunked LM loss in 512-token chunks = 0.95 GB, 2 x one layer's recompute = 0.66 GB, the grouped_nf4 MoE backward = padded LoRA delta 0.54 GB (65536 rows x 4096 columns x 2 B; bucketed (T x top_k = 32768 >= 16384): at most 2 x T x top_k; compact bucket forward or rebuilt input and gradient, H = 2048, first_out = 1536, I = 768) + fused workspaces 0.50 GB (5 x T x top_k x first_out bf16) + one layer's recompute 0.33 GB) at T=4096",
+     "name": "activations",
+     "where": "device"
+    },
+    {
+     "basis": "heuristic",
+     "bytes": 0,
+     "detail": "a no-grad forward of one 4096-token micro-batch with labels: 20.04 GB held (no gradients) + max(the chunked loss: bf16 logits + 512-token fp32 chunks = 1.95 GB, one layer's working set = 0.33 GB) = 21.99 GB against the training step's 22.86 GB",
+     "name": "held-out evaluation, above the training step",
+     "where": "device"
+    },
+    {
+     "basis": "heuristic",
+     "bytes": 12582912,
+     "detail": "micro-batch x seq^2 x 3 B: a boolean mask transformers builds for packed rows, and the bf16 bias SDPA's memory-efficient kernel makes of it; flash attention cannot run with a mask, so attention is slower (not modelled)",
+     "name": "packed-example attention masks",
+     "where": "device"
+    },
+    {
+     "basis": "policy",
+     "bytes": 1342177280,
+     "detail": "a close fit: 1.25 GiB for this and for everything else that is not priced, in place of 20% of the estimate and the headroom",
+     "name": "allocator reserve (cached, unallocated blocks)",
+     "where": "device"
+    },
+    {
+     "basis": "inferred",
+     "bytes": 536870912,
+     "detail": "default; no receipt on file measured this GPU + driver",
+     "name": "CUDA context + library workspaces",
+     "where": "device"
+    },
+    {
+     "basis": "inferred",
+     "bytes": 3221225472,
+     "detail": "default; no receipt on file measured this host",
+     "name": "process baseline (torch, CUDA, libraries, model objects)",
+     "where": "host"
+    }
+   ],
+   "rank": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "rank_note": "objective speed: ordered by measured evidence (see Why)",
+   "rejected": [],
+   "setup": {
+    "adapter_dtype": "bf16",
+    "alpha": 16,
+    "attention_adapter_dtype": null,
+    "attn_4bit": false,
+    "blocksize": 64,
+    "dgrad": true,
+    "expert_kernel": "grouped_nf4",
+    "expert_residency": "device",
+    "keep_layers_under_gb": null,
+    "keep_moe_layers": 0,
+    "output_kept": true,
+    "pin": true,
+    "quant_type": "nf4",
+    "r": 8,
+    "train_attention": true,
+    "train_experts": true
+   },
+   "unmodelled": [
+    "load-time transients (the streaming loader's per-tensor quantize; host page cache)",
+    "grouped_nf4 LoRA-delta overrides read at run time and not by this estimate: NF4_QLORA_LORA_PATH, NF4_QLORA_PAD_BYTES_LIMIT, NF4_QLORA_PAD_WASTE_LIMIT, NF4_QLORA_PAD_BUCKETS(_MIN_ROWS), NF4_QLORA_PAD_BUCKETS_LADDER, NF4_QLORA_SINGLE_LADDER, NF4_QLORA_COMPACT_DELTA"
+   ]
+  },
+  "status": "feasible",
+  "warnings": [
+   "Data preparation buffers and temporary token-file disk space are not included in the training memory estimate; data is validated before planning and checked again before model loading. A feasible plan is an estimate, not a guarantee against out-of-memory errors.",
+   "load-time host bound 59.87 GiB (the host estimate 3.00 GiB + the checkpoint's 56.87 GiB on disk, which loading maps) exceeds the 44.10 GiB this machine had available at plan time (cgroup v2: limit - usage + reclaimable page cache (18.6 GiB of it is page cache)): the load may page or be OOM-killed. This is an inferred bound, not a measurement; mapped checkpoint pages count against a VM or container memory cap (WSL2, Docker) even when the kernel calls them reclaimable"
+  ],
+  "workload": {
+   "concurrency": null,
+   "context_len": null,
+   "data": {
+    "config": null,
+    "format": "auto",
+    "input_field": "input",
+    "instruction_field": "instruction",
+    "loss": "auto",
+    "messages_field": "messages",
+    "output_field": "output",
+    "packing": "auto",
+    "repeat": false,
+    "revision": null,
+    "shuffle": true,
+    "skip_empty_output": false,
+    "source": "local: train.jsonl",
+    "split": "train",
+    "text_field": "text"
+   },
+   "epochs": 1.0,
+   "grad_accum": 2,
+   "kind": "train",
+   "lr_schedule": "cosine",
+   "micro_batch": 4,
+   "optimizer": "adamw",
+   "phase": null,
+   "rows": 844,
+   "seed": 0,
+   "seq_len": 1024,
+   "steps": 106
+  }
+ },
+ "provenance": {
+  "argv": [
+   "local: __main__.py",
+   "train",
+   "Qwen/Qwen3-30B-A3B",
+   "--dataset",
+   "local: train.jsonl",
+   "--out",
+   "local: automatic",
+   "--adapter-out",
+   "local: automatic"
+  ],
+  "argv_files": {
+   "__main__.py": {
+    "sha256": "6ce05b79ee1666025af142adc913f1d468781e77af67ae431fe163472a52fb3a",
+    "size": 50
+   },
+   "train.jsonl": {
+    "sha256": "a09bc5724cc3f9f817a95e528852c4ca591405c30390ebce10dd0adec629f80a",
+    "size": 3584798
+   }
+  },
+  "changed_during_run": [],
+  "e4b_env": {
+   "names": [
+    "E4B_SHA",
+    "GNF4_SHA"
+   ],
+   "sha256": "89657cf62f3a3dd5c827d1a686d6764d90faaab034046eb71873ce9001f8e692",
+   "values": {}
+  },
+  "estimate_env": {
+   "differs": [],
+   "planned": {
+    "E4B_ABSMAX_DQ": true,
+    "E4B_CHUNKED_EVAL_LOSS": true,
+    "E4B_CHUNKED_LM_LOSS": {
+     "auto_gate_bytes": 1073741824,
+     "chunk": 512
+    },
+    "E4B_TRAIN_FUSE_QKV": true
+   },
+   "running": {
+    "E4B_ABSMAX_DQ": true,
+    "E4B_CHUNKED_EVAL_LOSS": true,
+    "E4B_CHUNKED_LM_LOSS": {
+     "auto_gate_bytes": 1073741824,
+     "chunk": 512
+    },
+    "E4B_TRAIN_FUSE_QKV": true
+   }
+  },
+  "python": "3.11.13",
+  "pytorch_cuda_alloc_conf": null,
+  "runtime_seconds": 618.3898711204529,
+  "seed": 0,
+  "sources": {
+   "experts4bit_qlora": {
+    "file": "experts4bit_qlora/__init__.py",
+    "sha256": "ac687ad0e83af2d4abd1709a19618871c5b7eef8c92bcc5e7580e17d591c49f6",
+    "version": "0.61.0"
+   },
+   "loggetta": {
+    "file": "loggetta/__init__.py",
+    "module_version": "0.8.0",
+    "sha256": "3041fef0391e157a76a3123470972426f363fe1b689a5ecb59208aa0dec5299d",
+    "version": "0.8.0"
+   },
+   "nf4_grouped": {
+    "file": "nf4_grouped.py",
+    "sha256": "ee5cdc83f7dacef40580b9b814b5630bbd9e1dafe0e5803f6bef814cda15b9f1",
+    "version": "0.54.0"
+   }
+  },
+  "started_at": "2026-12-31T02:36:11Z",
+  "taken": "at process start, before the measured code was imported",
+  "versions": {
+   "accelerate": "1.16.0",
+   "bitsandbytes": "0.51.0",
+   "experts4bit-qlora": "0.61.0",
+   "grouped-nf4-gemm": "0.54.0",
+   "loggetta": "0.8.0",
+   "torch": "2.14.1+cu130",
+   "transformers": "5.27.1",
+   "triton": "3.8.0"
+  }
+ },
+ "run_id": "Qwen3-30B-A3B-device-grouped_nf4-t4096-20261231T023619Z-da07900a",
+ "saves": {
+  "bytes": 4533334197,
+  "count": 3,
+  "minutes_between": 30.0,
+  "seconds": 16.172995334491134
+ },
+ "schema": "execution-receipt/1",
+ "setup": {
+  "adapter_dtype": "bf16",
+  "alpha": 16,
+  "attention_adapter_dtype": null,
+  "attn_4bit": false,
+  "blocksize": 64,
+  "dgrad": true,
+  "expert_kernel": "grouped_nf4",
+  "expert_residency": "device",
+  "keep_layers_under_gb": null,
+  "keep_moe_layers": 0,
+  "output_kept": true,
+  "pin": true,
+  "quant_type": "nf4",
+  "r": 8,
+  "train_attention": true,
+  "train_experts": true
+ },
+ "status": "OK",
+ "workload": {
+  "concurrency": null,
+  "context_len": null,
+  "data": {
+   "config": null,
+   "format": "auto",
+   "input_field": "input",
+   "instruction_field": "instruction",
+   "loss": "auto",
+   "messages_field": "messages",
+   "output_field": "output",
+   "packing": "auto",
+   "repeat": false,
+   "revision": null,
+   "shuffle": true,
+   "skip_empty_output": false,
+   "source": "local: train.jsonl",
+   "split": "train",
+   "text_field": "text"
+  },
+  "epochs": 1.0,
+  "grad_accum": 2,
+  "kind": "train",
+  "learning_rate": 0.0002,
+  "loop": "stock",
+  "loss_in_chunks": null,
+  "lr_schedule": "cosine",
+  "micro_batch": 4,
+  "optimizer": "adamw",
+  "phase": null,
+  "rows": 844,
+  "seed": 0,
+  "seq_len": 1024,
+  "steps": 106,
+  "tokens_per_microbatch": 4096,
+  "warmup_steps": null
+ }
+}

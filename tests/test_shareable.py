@@ -175,7 +175,8 @@ def test_a_local_model_receipt_matches_a_plan_of_that_model_and_no_other_named_a
     w = Workload(seq_len=512)
     setup = {"expert_residency": "device"}
     obs = {"model": {"model": la}, "setup": setup, "status": "OK",
-           "workload": {"tokens_per_microbatch": w.tokens_per_microbatch}, "hardware": {"gpu": {"name": gpu.name}}}
+           "workload": {"tokens_per_microbatch": w.tokens_per_microbatch}, "hardware": {"gpu": {"name": gpu.name}},
+           "measured": {"device_peak_bytes": 1}}
     assert _observed([obs], a, setup, w, gpu) is obs                       # the same directory: its own receipt
     assert _observed([obs], b, setup, w, gpu) is None and _observed([obs], c, setup, w, gpu) is None
     hub = {**obs, "model": {"model": "org/Model"}}

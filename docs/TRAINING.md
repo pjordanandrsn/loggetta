@@ -36,6 +36,10 @@ update itself, use `--rows-per-update` or `--grad-accum`.
 model, or all layers of a dense one. The adapters then learn on slightly different weights. The plan says when it does this, and
 `--fix attn_4bit=false` (dense: `--fix base=bf16`) forbids it. Rank, scaling and targets never depend on the machine.
 
+**On a card of up to 16 GB** a mixture-of-experts run takes every loss over 512 tokens at a time, so an update's logits are never whole on
+the card, and keeps at least 1.5 GiB free above PyTorch's own peak. The loss is the same up to rounding. `E4B_CHUNKED_LM_LOSS` and
+`--headroom` overrule this.
+
 **While it runs.** The first updates are also the measurement, so nothing is computed twice for it except the short check below:
 
 1. Update 1 runs. Then every other kind of row in your data (one example, several, the smaller last update) is tried once without
@@ -47,7 +51,9 @@ model, or all layers of a dense one. The adapters then learn on slightly differe
    If you gave `--hours`, it says when the forecast is longer. It does not stop. A run of fewer than four updates gets no forecast and no such warning.
 
 If memory runs out in an update, that update is dropped and done again, whole, in a way that needs less, and the output says so. The run
-then times the new way and prints a new forecast. If no such way is left, it stops and names what it tried. When memory runs out inside
+then times the new way and prints a new forecast. If no such way is left, it stops and names what it tried. Only a plan that put the experts on
+the card as [a close fit](CHOICES.md) has one more: the run starts over by itself with the experts in host memory. What was trained until then
+stays in its own folder. When memory runs out inside
 the optimizer step, some weights may already have changed: the run goes back to its last save and does the updates since then again. With
 `--save-minutes 0` it has none, and stops.
 
@@ -101,8 +107,9 @@ mentioned, not refused. A run that had stepped down to a way that needs less mem
 was stopped before it had settled on a way, it does not try rows or make a forecast again. `--hours` no longer applies to it.
 
 On a CPU a continued run ends with the same bytes as one that was never stopped, and tests hold it to that. On a card two runs of one
-command already differ by rounding; how close a continued one comes there has not been measured yet. A real power cut and network disks have
-not been tried either.
+command already differ by rounding. In one test there, on an RTX 3060, a run killed after update 5 of 20 went on from its save, and its losses
+stayed within 0.008 of an undisturbed run's ([records](../evidence/2026-12-30-one-command/README.md)). A real power cut and network disks have
+not been tried.
 
 The receipt and the adapter's manifest say how often the run was continued and after which updates. Step times then come from several
 starts, without the first two updates after each; memory and load time describe the last start only.
@@ -169,7 +176,7 @@ Keep headroom for it.
 profile: the file changed, or the tokenizer did. Plans made before 0.3 have no profile; they, and the Alpaca
 demonstration, read only the rows the token budget needs, as before.
 
-Without `--adapter-out`, each execution chooses a fresh `OUT/RUN_ID/adapter` directory. The run report is
+Without `--adapter-out`, each execution chooses a fresh `OUT/RUN_ID/adapter` directory: `receipts/RUN_ID/adapter` if you give no `--out`. The run report is
 `OUT/RUN_ID.json`, preserving the existing report-discovery layout. An existing adapter output path is rejected
 before training; it is never overwritten. `execute(plan, out_dir=None)` returns the report to the Python caller
 and defaults the adapter directory to `runs/RUN_ID/adapter`.
@@ -398,6 +405,11 @@ For an already prepared matching runtime model, use
 `loggetta.backends.experts4bit_adapters.load_adapter_weights(model, adapter)`. Its trainable adapter layout and
 dtypes must match the artifact exactly. This is useful for validating a save/reload round trip without reloading
 the frozen model weights.
+
+**Where a mixture-of-experts adapter works.** `load_adapter` and `loggetta inspect --adapter` take every one, also with attention trained in
+4 bits. experts4bit-qlora's paged server takes neither an adapter with trained experts, which is what this command makes unless you say
+`--fix train_experts=false`, nor one trained on 4-bit attention. Its export to the PEFT layout
+(`python -m experts4bit_qlora.adapter_peft ADAPTER_DIR OUT_DIR`) takes both, but does not record that attention was in 4 bits.
 
 ## Validation scope
 

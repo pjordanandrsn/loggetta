@@ -5,6 +5,9 @@ time, through the stock loop or layer by layer, with the experts on the card or 
 such way with the planner, drops those that break a memory margin, and takes the one that evidence ranks fastest. Attention
 in 4 bits changes what is learned, so it is taken only when nothing else fits. Prices are estimates; nothing here is
 measured on the machine.
+
+On a card of more than 16 GB the experts may also go on the card as a close fit, with less room than any other way keeps. Such a plan
+carries the way it would otherwise have been, and a run that runs out of memory starts over in that one (:func:`way_back`).
 """
 from __future__ import annotations
 
@@ -30,15 +33,60 @@ def describe(w) -> str:
     return rows + (", layer by layer" if w.loop == "layer_major" else "")
 
 
-def choose(topology, hardware, recipe, constraints: Constraints = Constraints(), *, backends=None, observations=(), data_profile=None,
-           checkpoint=None, micro_batch=None, loop=None) -> ExecutionPlan:
-    """The plan for ``recipe`` on ``hardware``: feasible with the way that ranks first, or refused with what would fit."""
+def choose(topology, hardware, recipe, constraints: Constraints = Constraints(), **k) -> ExecutionPlan:
+    """The plan for ``recipe`` on ``hardware``: feasible with the way that ranks first, or refused with what would fit. ``k`` are
+    :func:`_choose`'s."""
+    from .planner import small_card
+
+    gpu = hardware.gpu(constraints.device)
+    if gpu is None or small_card(gpu) or constraints.headroom is not None or constraints.objective != "speed":
+        return _choose(topology, hardware, recipe, constraints, **k)
+    k["prices"] = {}
+    close = _choose(topology, hardware, recipe, constraints, close_fit=True, **k)
+    if close.status == "feasible" and not _on_card(close):
+        return close
+    usual = _choose(topology, hardware, recipe, constraints, **k)
+    asked = constraints.fixed.get("expert_residency") == "device" or constraints.expert_residency == ("device",)
+    if _on_card(usual) or close.status == "refused" and not asked:      # room by every margin; or no room, and what it says is by the usual ones
+        return usual
+    if close.status == "refused":
+        return close
+    if usual.status == "refused" and not asked:
+        more = "--experts device would try it with the experts on the card, a close fit: if memory runs out, the run stops"
+        return replace(usual, refusal={**usual.refusal, "suggestions": [*usual.refusal.get("suggestions", ()), more]})
+    p, n = close, close.provenance["choice"]["reasons"]
+    said = (f"the experts on the card are a close fit, about {p.selected.device_bytes / GiB:.1f} of {p.budget['device'] / GiB:.1f} GiB. If memory runs "
+            "out, " + ("the run stops: nothing else is allowed by the settings given" if usual.status == "refused" else
+                       f"the run starts over by itself with the experts in host memory, {describe(usual.workload)}"))
+    choice = {**p.provenance["choice"], "reasons": n + 1}
+    back = {} if usual.status == "refused" else {"way_back": replace(usual, alternatives=()).to_dict()}
+    return replace(p, reasons=(*p.reasons[:n], said, *p.reasons[n:]), provenance={**p.provenance, "choice": choice, **back})
+
+
+def _on_card(p) -> bool:
+    return p.status == "feasible" and p.selected.setup.get("expert_residency") == "device"
+
+
+def way_back(p) -> ExecutionPlan | None:
+    """The plan a run of ``p`` starts over with when it runs out of memory, or None when ``p`` has none."""
+    back = (p.provenance or {}).get("way_back")
+    return ExecutionPlan.from_dict(back) if back else None
+
+
+def _choose(topology, hardware, recipe, constraints, *, backends=None, observations=(), data_profile=None,
+            checkpoint=None, micro_batch=None, loop=None, close_fit=False, prices=None) -> ExecutionPlan:
+    """The plan by one set of margins. ``close_fit`` and ``prices`` are :func:`.planner.plan`'s."""
     from .backends import BACKENDS
     from .model import Refused
-    from .planner import loop_refusal, plan
+    from .planner import loop_refusal, plan, small_card
 
     backends = BACKENDS if backends is None else backends
     admitted = [] if isinstance(topology, Refused) else [b for b in backends if b.refusal(topology) is None]
+
+    whole = [b.loss_in_chunks_refusal(topology) for b in admitted if hasattr(b, "loss_in_chunks_refusal")]
+    if not small_card(hardware.gpu(constraints.device)):
+        whole = []
+    in_chunks = True if None in whole else None
 
     def offered(parts):                                     # a model nobody takes still gets one plan: the refusal in full
         seen = [w for b in admitted for w in getattr(b, "ways", lambda *a: ["stock"])(topology, parts)]
@@ -54,8 +102,8 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     def try_all(r, profile, micro_batch=micro_batch, loop=loop):
         plans = []
         for w in ways(r, offered, micro_batch=micro_batch, loop=loop):
-            p = plan(topology, hardware, w, constraints, backends=backends, observations=observations, data_profile=profile,
-                     checkpoint=checkpoint, recipe=r)
+            p = plan(topology, hardware, replace(w, loss_in_chunks=in_chunks), constraints, backends=backends, observations=observations, data_profile=profile,
+                     checkpoint=checkpoint, recipe=r, close_fit=close_fit, prices=prices)
             plans.append(p)
             if p.status == "refused" and "closest" not in p.refusal:      # the data, the model or the card itself: no way changes that
                 return plans
@@ -72,6 +120,8 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
     if fits:
         best = fits[0]
         said = [f"an update's {recipe.rows_per_update} row(s): {describe(best.workload)}; {len(fits)} of {len(plans)} ways to run it fit"]
+        said += ["every loss is taken in chunks, as on every card of up to 16 GB: an update's logits are never whole on the card" if why is None
+                 else f"the loss is not always taken in chunks, as it would be on a card of up to 16 GB: {why}" for why in whole]
         if len(fits) > 1:
             other = best.selected.label() != fits[1].selected.label()
             said.append(f"next in line: {describe(fits[1].workload)}" + (f", {fits[1].selected.label()}" if other else ""))
@@ -79,15 +129,16 @@ def choose(topology, hardware, recipe, constraints: Constraints = Constraints(),
         if hint and constraints.objective == "speed" and "attn_4bit" not in constraints.fixed:
             others = [(c.setup, p.workload) for p in fits for c in (p.selected, *p.alternatives) if c.feasible]
             said += [x for x in [hint((best.selected.setup, best.workload), others)] if x]
-        on_card = [c for p in plans for c in p.alternatives if _priced(c) and c.setup.get("expert_residency") == "device"]
+        on_card = [c for p in plans for c in p.alternatives if c.rejected and _priced(c) and c.setup.get("expert_residency") == "device"]
         if best.selected.setup.get("expert_residency") == "host" and on_card and "expert_residency" not in constraints.fixed:
-            need = min(c.device_bytes for c in on_card)
-            said.append(f"experts on the card would save the copies, but the smallest such way needs {need / GiB:.2f} GiB + headroom of the "
-                        f"{best.budget['device'] / GiB:.2f} GiB budget")
+            least = min(on_card, key=lambda c: c.device_bytes)
+            headroom = " + headroom" if least.bounds.get("device_headroom_bytes", 1) else ""
+            said.append(f"experts on the card would save the copies, but the smallest such way needs {least.device_bytes / GiB:.2f} GiB{headroom} of "
+                        f"the {best.budget['device'] / GiB:.2f} GiB budget")
         n = len(recipe.reasons)
         return replace(best, reasons=(*best.reasons[:n], *said, *best.reasons[n:]),
                        provenance={**best.provenance, "choice": {"tried": tried, "next": _entry(fits[1]) if len(fits) > 1 else None,
-                                                                   "same_model": _same_model(plans, best, rank)}})
+                                                                "reasons": n + len(said), "same_model": _same_model(plans, best, rank)}})
 
     closest = min(plans, key=_smallest)
     refused = lambda reasons, suggestions: replace(  # noqa: E731
@@ -153,7 +204,7 @@ def _same_model(plans, best, rank) -> list:
 
 
 def _at_length(profile, n: int):
-    """``profile`` as if packed at ``n`` tokens, for a price: how many rows that makes does not matter to one update."""
+    """``profile`` as if packed at ``n`` tokens, for a price. How many rows that makes is not known here, so no smaller last update is priced."""
     if profile is None or profile.get("packing_mode") != "isolated":
         return profile
     return {**profile, "packed": {**profile["packed"], "seq_len": n, "rows": 1 << 30}}

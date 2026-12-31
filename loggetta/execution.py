@@ -18,10 +18,13 @@ import json
 import os
 import time
 import uuid
+from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 
 from . import shareable
 from .measure import changed_since, provenance
+from .pace import OutOfMemory, out_of_memory, text_of
 from .plan import ExecutionPlan
 
 RECEIPT_SCHEMA = "execution-receipt/1"
@@ -30,6 +33,15 @@ GiB = 1 << 30
 
 class PlanNotExecutable(RuntimeError):
     pass
+
+
+class StartOver(OutOfMemory):
+    """The run ran out of memory, and its plan has another way for that (:func:`.choose.way_back`): the plan in ``plan_file``, to be run
+    by a new process, because this one may not get all of the card's memory back. ``options`` are the command's for it."""
+
+    def __init__(self, why: str, plan_file: Path, options: list):
+        self.why, self.plan_file, self.options = why, plan_file, options
+        super().__init__(f"{why}\nThe same run with the experts in host memory: execute {plan_file}")
 
 
 def _backend(name: str):
@@ -111,7 +123,8 @@ def check_estimate_env(plan: ExecutionPlan, backend, log=print) -> dict | None:
     planned = (plan.provenance or {}).get("estimate_env")
     if planned is None:
         return None
-    running = getattr(backend, "estimate_env", lambda: None)()
+    with getattr(backend, "loss_rule", nullcontext)(plan.workload):
+        running = getattr(backend, "estimate_env", lambda: None)()
     if running is None:
         running = {}
     differs = sorted(k for k in set(planned) | set(running) if planned.get(k) != running.get(k))
@@ -199,14 +212,15 @@ def execute(plan: ExecutionPlan, *, out_dir: str | None = None, seed: int | None
         try:
             result = run(plan, seed=seed, log=log, adapter_dir=target, run_id=run_id, **(inputs or {}),
                          **({} if saves is None else {"saves": saves}))
-        except BaseException:
+        except BaseException as error:
             _where_saved(saves, log)
+            _start_over(plan, error, folder, adapter_dir, saves)
             raise
         receipt = {
             "schema": RECEIPT_SCHEMA, "run_id": run_id, "status": result["status"], "backend": backend.NAME,
             "model": plan.model, "workload": {**plan.workload.__dict__,
                                               "tokens_per_microbatch": plan.workload.tokens_per_microbatch},
-            "setup": s, "hardware": plan.hardware, "plan": plan.to_dict(),
+            "setup": s, "hardware": plan.hardware, "plan": _on_record(plan),
             "measured": result["measured"], "correctness": result["correctness"], "engaged": result["engaged"],
             "data": result["data"], "comparison": compare(plan, result["measured"]),
             "provenance": {**prov, "runtime_seconds": time.time() - t0, "seed": seed,
@@ -238,6 +252,34 @@ def execute(plan: ExecutionPlan, *, out_dir: str | None = None, seed: int | None
             else:
                 _where_saved(saves, log)
     return receipt
+
+
+def _on_record(plan) -> dict:
+    """``plan`` for the receipt. Of the plan it would start over with, only what that is."""
+    from .choose import describe, way_back
+
+    out, back = plan.to_dict(), way_back(plan)
+    if back is not None:
+        out["provenance"]["way_back"] = {"setup": back.selected.label(), "way": describe(back.workload)}
+    return out
+
+
+def _start_over(plan, error, folder: Path, adapter_dir, saves) -> None:
+    """Raise :class:`StartOver` when ``error`` is the card out of memory and ``plan`` has another way for that."""
+    from .choose import describe, way_back
+
+    back = way_back(plan)
+    if back is None or not (isinstance(error, OutOfMemory) or out_of_memory(error)):
+        return
+    why = text_of(error)
+    note = {"run_id": folder.name, "setup": plan.selected.label(), "way": describe(plan.workload), "why": why}
+    back = replace(back, provenance={**back.provenance, "started_over": note})
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / "start-over.json"
+    file.write_text(back.to_json(), encoding="utf-8")
+    own = adapter_dir is None or Path(adapter_dir).expanduser().absolute().is_relative_to(folder.absolute())      # the new run has a folder of its own
+    raise StartOver(why, file.absolute(), [*([] if own else ["--adapter-out", str(adapter_dir)]),
+                                           "--save-minutes", f"{saves.minutes if saves is not None else 0:g}"]) from error
 
 
 def _where_saved(saves, log) -> None:
@@ -302,6 +344,9 @@ def summarize(receipt: dict) -> str:
                  f"last third {c['loss_last_third_mean']:.4f}; finite={c['all_finite']}",
                  f"  integrity  sampled frozen {frozen_kind} bytes unchanged={c[f'frozen_{frozen_kind}_bytes_unchanged']}; "
                  f"adapters moved={c['adapters_moved']}"]
+    over = ((receipt.get("plan") or {}).get("provenance") or {}).get("started_over")
+    if over:
+        rows.append(f"  started over: {over['setup']}, {over['way']}, ran out of memory ({over['run_id']})")
     pace, again = receipt.get("pace"), (receipt.get("continued") or {}).get("times", 0)
     if again:
         at = ", ".join(map(str, receipt["continued"]["at_updates"]))
@@ -318,7 +363,8 @@ def summarize(receipt: dict) -> str:
 
         for u in pace["ways"] if len(pace["ways"]) > 1 else ():
             w = Workload(micro_batch=u["micro_batch"], grad_accum=u["parts"], loop=u["loop"])
-            rows.append(f"  updates    {u['from_update']} to {u['to_update']}: {describe(w)} ({u['why']})")
+            did = f"{u['from_update']} to {u['to_update']}" if u["to_update"] >= u["from_update"] else f"{u['from_update']}, not finished"
+            rows.append(f"  updates    {did}: {describe(w)} ({u['why']})")
         rows.append(f"  time       {clock_text(pace['actual_seconds'])} from {'the last start' if again else 'start'} to saved adapter" + "".join(
             f"; forecast after update {f['after_update']}: {clock_text(f['total_seconds'])}"
             + (", saving not counted" if f["saves_seconds"] is None else "") for f in pace["forecasts"]))

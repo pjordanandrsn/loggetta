@@ -6,6 +6,8 @@ loads the model. Each backend asks its own package (``describe``) and says wheth
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 
 class NoModelProvider(RuntimeError):
     pass
@@ -84,14 +86,24 @@ def _weight_files(sizes: dict) -> dict:
     return {}
 
 
+#: The files a run fetches of a model on the Hub: what experts4bit-qlora's loader asks for.
+FETCHED = ("*.safetensors", "*.json", "tokenizer*", "*.model", "*.txt")
+
+
+def local_snapshot(model, revision=None) -> Path:
+    """The folder a run fetched ``model`` into; an OSError while its files are not all on this disk. huggingface_hub 2 calls a
+    snapshot incomplete that lacks any file of the repository, its README among them, unless it is told which ones count."""
+    from huggingface_hub import snapshot_download
+
+    return Path(snapshot_download(str(model), revision=revision, local_files_only=True, allow_patterns=list(FETCHED)))
+
+
 def checkpoint_size(model, *, revision=None) -> dict:
     """The bytes of weight files a load of ``model`` maps from disk, without downloading them: a local directory is
     listed, a Hub id is asked of the Hub API (file metadata only), and the local Hub cache answers when the Hub cannot.
 
     Returns ``{"bytes", "files", "source"}``; ``bytes`` is None, with ``source`` saying why, when no answer was found.
     It never raises: the size only prices a warning."""
-    from pathlib import Path
-
     path = Path(str(model)).expanduser()
     if path.is_dir():                                    # the directory's own name only: no home path in a receipt
         try:
@@ -113,9 +125,7 @@ def checkpoint_size(model, *, revision=None) -> dict:
     except Exception as e:  # offline, gated, or no huggingface_hub: fall through to the cache
         errors.append(f"Hub API: {type(e).__name__}")
     try:
-        from huggingface_hub import snapshot_download
-
-        snap = Path(snapshot_download(str(model), revision=revision, local_files_only=True))
+        snap = local_snapshot(model, revision)
         files = _weight_files({p.name: p.stat().st_size for p in snap.iterdir() if p.is_file()})
         if files:
             return {"bytes": sum(files.values()), "files": len(files), "source": f"local Hub cache, {model}@{snap.name}"}
